@@ -53,7 +53,7 @@ for t in $targets; do
         *) echo "unknown architecture $t (expected armhf or arm64)" >&2; exit 2 ;;
     esac
 
-    ROOT=$(mktemp -d "/tmp/wallvision-\${DISTRO}-\${t}.XXXXXX")
+    ROOT=$(mktemp -d "/tmp/wallvision-${DISTRO}-${t}.XXXXXX")
     echo "=== creating Debian $DISTRO build root for $t ==="
     sudo debootstrap --variant=minbase --arch=amd64 \
         --keyring=/usr/share/keyrings/debian-archive-keyring.gpg \
@@ -67,8 +67,8 @@ for t in $targets; do
     echo "=== cross-building $t inside Debian $DISTRO chroot (no Docker) ==="
     sudo chroot "$ROOT" /usr/bin/env \
         ARCH="$t" GNU="$GNU" RUST="$RUST" DISTRO="$DISTRO" \
-        WALLVISION_BUILD_DATE="\${WALLVISION_BUILD_DATE:-\${VIEWPIE_BUILD_DATE:-unknown}}" \
-        VIEWPIE_BUILD_DATE="\${VIEWPIE_BUILD_DATE:-\${WALLVISION_BUILD_DATE:-unknown}}" \
+        WALLVISION_BUILD_DATE="${WALLVISION_BUILD_DATE:-${VIEWPIE_BUILD_DATE:-unknown}}" \
+        VIEWPIE_BUILD_DATE="${VIEWPIE_BUILD_DATE:-${WALLVISION_BUILD_DATE:-unknown}}" \
         /bin/sh -euc '
             export DEBIAN_FRONTEND=noninteractive
             dpkg --add-architecture "$ARCH"
@@ -87,8 +87,8 @@ for t in $targets; do
             export PATH=/root/.cargo/bin:$PATH
             target_env=$(printf "%s" "$RUST" | tr "[:lower:]-" "[:upper:]_")
             cc_env=$(printf "%s" "$RUST" | tr "-" "_")
-            export "CARGO_TARGET_\${target_env}_LINKER=$GNU-gcc"
-            export "CC_\${cc_env}=$GNU-gcc"
+            export "CARGO_TARGET_${target_env}_LINKER=$GNU-gcc"
+            export "CC_${cc_env}=$GNU-gcc"
             export PKG_CONFIG_ALLOW_CROSS=1
             export PKG_CONFIG_LIBDIR="/usr/lib/$GNU/pkgconfig:/usr/share/pkgconfig"
             export PKG_CONFIG_SYSROOT_DIR=/
@@ -99,8 +99,8 @@ for t in $targets; do
             cd /src
             dpkg-buildpackage -us -uc -b -d -a"$ARCH"
             package_version=$(dpkg-parsechangelog -S Version)
-            cp "/wallvision_\${package_version}_\${ARCH}.deb" \
-               "/out/wallvision_\${package_version}_\${DISTRO}_\${ARCH}.deb"
+            cp "/wallvision_${package_version}_${ARCH}.deb" \
+               "/out/wallvision_${package_version}_${DISTRO}_${ARCH}.deb"
         '
 
     sudo cp "$ROOT"/out/*.deb dist/
