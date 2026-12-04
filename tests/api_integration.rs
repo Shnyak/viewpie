@@ -4,7 +4,7 @@
 
 //! End-to-end integration tests for the embedded HTTP REST API.
 //!
-//! Spawns the `viewpie-headless` binary (in-memory display backend, no CEC)
+//! Spawns the `wallvision-headless` binary (in-memory display backend, no CEC)
 //! with a temporary YAML config and exercises every endpoint group against
 //! the live server using plain TCP/HTTP/1.1 requests (std only — no extra
 //! dev-dependencies). Run with:
@@ -183,10 +183,10 @@ fn bin_path() -> PathBuf {
         .and_then(|d| d.parent()) // .../debug
         .expect("target dir")
         .to_path_buf();
-    p.push("viewpie-headless");
+    p.push("wallvision-headless");
     assert!(
         p.exists(),
-        "viewpie-headless binary not found at {} — does cargo build it?",
+        "wallvision-headless binary not found at {} — does cargo build it?",
         p.display()
     );
     p
@@ -245,7 +245,7 @@ fn start_server() {
             .stdout(Stdio::from(log.try_clone().unwrap()))
             .stderr(Stdio::from(log))
             .spawn()
-            .expect("spawn viewpie-headless");
+            .expect("spawn wallvision-headless");
 
         let _server = Server {
             child,
