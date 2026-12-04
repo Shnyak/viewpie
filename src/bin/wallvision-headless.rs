@@ -28,7 +28,7 @@ async fn main() -> anyhow::Result<()> {
     let config_path = std::env::args()
         .nth(1)
         .unwrap_or_else(|| "/tmp/viewpie.headless.yaml".to_string());
-    let bind: SocketAddr = std::env::var("VIEWPIE_API_BIND")
+    let bind: SocketAddr = std::env::var("WALLVISION_API_BIND").or_else(|_| std::env::var("VIEWPIE_API_BIND"))
         .ok()
         .and_then(|v| v.parse().ok())
         .unwrap_or_else(|| "127.0.0.1:8080".parse().unwrap());
