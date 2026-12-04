@@ -185,7 +185,7 @@ impl NativeRendererController {
             if running.child.try_wait()?.is_some() {
                 anyhow::bail!("native renderer is not running");
             }
-            running.stdin.write_all(format!("{command}\\n").as_bytes()).await?;
+            running.stdin.write_all(format!("{command}\n").as_bytes()).await?;
             running.stdin.flush().await?;
         }
         let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(5);
