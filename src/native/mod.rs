@@ -4120,7 +4120,7 @@ displays:
         let paused = Arc::new(Source::new("yard", true));
         paused.set_wanted(false);
         let lines = debug_overlay_lines(&[active, paused], Some("front"));
-        assert_eq!(lines[1], "CAMERA\tDECODER\tCODEC\tRESOLUTION\tFPS\tSTATUS");
+        assert_eq!(lines[1], "CAMERA\tDECODER\tCODEC\tRESOLUTION\tFPS\tSTATUS\tERROR");
         assert!(lines[2].starts_with("*front\tHardware\tH.264\t1920x1080\t25.0\tactive\t0"));
         assert!(lines[3].starts_with("yard\t—\t—\t—\t—\tpaused\t0"));
     }
