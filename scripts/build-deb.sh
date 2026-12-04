@@ -35,7 +35,7 @@ for t in $targets; do
         *) echo "unknown architecture $t (expected armhf or arm64)" >&2; exit 2 ;;
     esac
 
-    ROOT=$(mktemp -d "/tmp/viewpie-bookworm-$t.XXXXXX")
+    ROOT=$(mktemp -d "/tmp/wallvision-bookworm-$t.XXXXXX")
     echo "=== creating Debian Bookworm build root for $t ==="
     sudo debootstrap --variant=minbase --arch=amd64 \
         --keyring=/usr/share/keyrings/debian-archive-keyring.gpg \
@@ -80,10 +80,10 @@ for t in $targets; do
 
             cd /src
             dpkg-buildpackage -us -uc -b -d -a"$ARCH"
-            cp /viewpie_*_"$ARCH".deb /out/
+            cp /wallvision_*_"$ARCH".deb /out/
         '
 
-    sudo cp "$ROOT"/out/viewpie_*_"$t".deb dist/
+    sudo cp "$ROOT"/out/wallvision_*_"$t".deb dist/
     cleanup
     ROOT=""
 done

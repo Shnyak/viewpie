@@ -1,7 +1,7 @@
 #!/usr/bin/python3
-"""Privileged, narrowly-scoped Viewpie self-updater.
+"""Privileged, narrowly-scoped WallVision self-updater.
 
-The socket-activated front end accepts one fixed operation from the viewpie
+The socket-activated front end accepts one fixed operation from the WallVision
 service account, then starts a separate transient systemd worker. The worker
 survives package hooks restarting the API and updater socket units.
 """
@@ -23,12 +23,12 @@ import uuid
 from pathlib import Path
 
 RELEASE_API = "https://api.github.com/repos/Shnyak/wallvision/releases/latest"
-CACHE_DIR = Path("/var/cache/viewpie-update")
-STATE_DIR = Path("/var/lib/viewpie")
+CACHE_DIR = Path("/var/cache/wallvision-update")
+STATE_DIR = Path("/var/lib/wallvision")
 STATUS_PATH = STATE_DIR / "update-status.json"
 LOG_PATH = STATE_DIR / "update.log"
-LOCK_PATH = Path("/run/lock/viewpie-update.lock")
-USER_AGENT = "Viewpie-updater"
+LOCK_PATH = Path("/run/lock/wallvision-update.lock")
+USER_AGENT = "WallVision-updater"
 CURRENT = {"status": "idle", "phase": "idle", "message": "Обновление ещё не запускалось"}
 
 
@@ -232,12 +232,12 @@ def install_latest_release(preserve_log=False):
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            log("Another Viewpie update is already running; duplicate worker skipped")
+            log("Another WallVision update is already running; duplicate worker skipped")
             return 0
 
         _write_status(
             status="running", phase="starting", message="Запуск установщика",
-            worker_unit=os.environ.get("VIEWPIE_UPDATE_UNIT"),
+            worker_unit=(os.environ.get("WALLVISION_UPDATE_UNIT") or os.environ.get("VIEWPIE_UPDATE_UNIT")),
             started_at=__import__("datetime").datetime.now(
                 __import__("datetime").timezone.utc
             ).isoformat(),
@@ -333,7 +333,7 @@ def install_latest_release(preserve_log=False):
             _write_status(progress_percent=None)
             # Install runtime prerequisites only when absent. In particular,
             # never upgrade an already-installed FFmpeg as a side effect of a
-            # Viewpie update: decoder behavior depends on the distro build.
+            # WallVision update: decoder behavior depends on the distro build.
             missing = missing_runtime_packages()
             event("dependencies", "Refreshing apt metadata before resolving package dependencies")
             run_logged(["apt-get", "update"], timeout_seconds=900, phase="apt-update")
@@ -359,7 +359,7 @@ def install_latest_release(preserve_log=False):
                 timeout_seconds=900,
                 phase="install",
             )
-            event("complete", "Обновление Viewpie завершено: " + version, "success",
+            event("complete", "Обновление WallVision завершено: " + version, "success",
                   reboot_pending=True, exit_code=0,
                   finished_at=__import__("datetime").datetime.now(
                       __import__("datetime").timezone.utc
@@ -419,7 +419,7 @@ def main():
         # Run the actual dpkg transaction in a transient systemd unit. Debian's
         # package hooks may restart Viewpie and the socket listener, but must
         # not kill the worker that is performing the upgrade.
-        unit = "viewpie-update-worker-" + uuid.uuid4().hex
+        unit = "wallvision-update-worker-" + uuid.uuid4().hex
         STATE_DIR.mkdir(mode=0o755, parents=True, exist_ok=True)
         LOG_PATH.write_text("", encoding="utf-8")
         os.chmod(LOG_PATH, 0o644)
@@ -431,6 +431,7 @@ def main():
                     "--quiet",
                     "--collect",
                     "--unit=" + unit,
+                    "--setenv=WALLVISION_UPDATE_UNIT=" + unit,
                     "--setenv=VIEWPIE_UPDATE_UNIT=" + unit,
                     "/usr/bin/python3",
                     __file__,
@@ -451,7 +452,7 @@ if __name__ == "__main__":
     try:
         raise SystemExit(main())
     except Exception as exc:
-        message = "Viewpie update failed: " + str(exc)
+        message = "WallVision update failed: " + str(exc)
         diagnostic_traceback = traceback.format_exc()
         try:
             log("[traceback] " + diagnostic_traceback.rstrip())

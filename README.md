@@ -34,7 +34,7 @@
 Для отладки рендерер можно запускать отдельно:
 
 ```bash
-cargo run --release --features native-pipeline --bin wallvision-native -- /etc/viewpie/viewpie.yaml
+cargo run --release --features native-pipeline --bin wallvision-native -- /etc/wallvision/viewpie.yaml
 ```
 
 По умолчанию используется `defaults.panel`; для выбора другой панели задайте `WALLVISION_PANEL=<id>` (старое имя `VIEWPIE_PANEL` также поддерживается). Переменная `WALLVISION_NATIVE_RENDERER` (the legacy `VIEWPIE_NATIVE_RENDERER` is also accepted) позволяет указать путь к бинарнику, если он установлен не рядом с `wallvision`.
@@ -43,7 +43,7 @@ cargo run --release --features native-pipeline --bin wallvision-native -- /etc/v
 
 Базовый URL: `http://<rpi-ip>:8080`. Все ответы — JSON.
 
-**Авторизация обязательна для всех маршрутов `/api/*`.** Передавайте токен установки в заголовке `Authorization: Bearer <token>`. Токен создаётся при первой установке пакета и хранится в `/etc/viewpie/restart.env` с правами root-only. Интеграция Home Assistant отправляет его автоматически; для собственных клиентов используйте тот же заголовок. Не помещайте токен в URL и не публикуйте его в логах. API использует обычный HTTP без шифрования: ограничьте порт 8080 доверенной локальной сетью, не публикуйте его в интернете; для недоверенных сетей используйте TLS reverse proxy.
+**Авторизация обязательна для всех маршрутов `/api/*`.** Передавайте токен установки в заголовке `Authorization: Bearer <token>`. Токен создаётся при первой установке пакета и хранится в `/etc/wallvision/restart.env` с правами root-only. Интеграция Home Assistant отправляет его автоматически; для собственных клиентов используйте тот же заголовок. Не помещайте токен в URL и не публикуйте его в логах. API использует обычный HTTP без шифрования: ограничьте порт 8080 доверенной локальной сетью, не публикуйте его в интернете; для недоверенных сетей используйте TLS reverse proxy.
 
 ### Управление
 
@@ -53,7 +53,7 @@ cargo run --release --features native-pipeline --bin wallvision-native -- /etc/v
 | POST | `/api/resume` | Возобновить активную панель (сетка или fullscreen) |
 | POST | `/api/grid` | Выйти из fullscreen в сетку |
 | POST | `/api/fullscreen` | `{"camera":"pool","duration_seconds":60}` — переход на main-поток |
-| POST | `/api/reload` | Перечитать `/etc/viewpie/viewpie.yaml` без рестарта |
+| POST | `/api/reload` | Перечитать `/etc/wallvision/viewpie.yaml` без рестарта |
 
 ### Настройки отображения
 
@@ -93,7 +93,7 @@ cargo run --release --features native-pipeline --bin wallvision-native -- /etc/v
 Пример интеграции с Home Assistant:
 
 ```yaml
-# secrets.yaml: viewpie_authorization: "Bearer <token from /etc/viewpie/restart.env>"
+# secrets.yaml: viewpie_authorization: "Bearer <token from /etc/wallvision/restart.env>"
 rest_command:
   viewpie_pause:
     url: http://10.0.0.20:8080/api/pause
@@ -119,7 +119,7 @@ rest_command:
 Формат YAML (см. [examples/viewpie.example.yaml](examples/viewpie.example.yaml)):
 секции `display`, `feeds` (с опциональным `fullscreen_url`), `panels`
 (`layout` + `viewports`) и `defaults`. Стандартный путь:
-`/etc/viewpie/viewpie.yaml`.
+`/etc/wallvision/viewpie.yaml`.
 
 ## Сборка и установка
 
@@ -140,14 +140,16 @@ sudo ln -sfn wallvision-native /usr/bin/viewpie-native
 
 ### .deb пакет (armhf)
 
-Переходный выпуск 0.3.6 пока сохраняет Debian-имя пакета `viewpie`, чтобы
-установщик предыдущей версии мог его обновить. Внутри пакета уже используются
-бинарники WallVision, а старые имена доступны как совместимые ссылки.
+Начиная с 0.3.7 Debian-пакет называется `wallvision`. Обновление заменяет старый
+пакет `viewpie`, переносит конфигурацию и состояние в `/etc/wallvision` и
+`/var/lib/wallvision`, сохраняя прежние пути как совместимые символьные ссылки.
+Сервис называется `wallvision`; прежние `viewpie` и `viewpie.service` остаются
+совместимыми псевдонимами.
 
 ```bash
 ./scripts/build-deb.sh armhf   # cross-build в Debian Bookworm chroot, без Docker
-sudo dpkg -i dist/viewpie_*_armhf.deb
-systemctl enable --now viewpie
+sudo apt install ./dist/wallvision_*_armhf.deb
+systemctl enable --now wallvision
 ```
 
 ## Тесты

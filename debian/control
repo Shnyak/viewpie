@@ -1,4 +1,4 @@
-Source: viewpie
+Source: wallvision
 Section: video
 Priority: optional
 Maintainer: Shnyak <95693971+Shnyak@users.noreply.github.com>
@@ -22,11 +22,14 @@ Build-Depends: debhelper-compat (= 13),
                libclang-dev,
                clang
 
-Package: viewpie
+Package: wallvision
 # any, not a list: the package is built for whatever architecture it is built
 # on, and restricting it means dh silently does nothing when the build host is
 # not on the list.
 Architecture: any
+Breaks: viewpie (<< ${binary:Version})
+Replaces: viewpie (<< ${binary:Version})
+Provides: viewpie (= ${binary:Version})
 # Derived from what the binary links rather than listed by hand: the set is
 # large, because libavcodec pulls in every codec it can decode, and a hand
 # written list goes stale the first time something new is linked.
