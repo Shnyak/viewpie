@@ -9,7 +9,8 @@ use axum::{
 
 use crate::http_api::errors::ApiError;
 
-pub const TOKEN_ENV: &str = "VIEWPIE_RESTART_TOKEN";
+pub const TOKEN_ENV: &str = "WALLVISION_RESTART_TOKEN";
+pub const LEGACY_TOKEN_ENV: &str = "VIEWPIE_RESTART_TOKEN";
 
 pub fn token_configured() -> bool {
     std::env::var(TOKEN_ENV)
