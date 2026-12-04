@@ -25,6 +25,7 @@ pub struct NativeRendererController {
 impl NativeRendererController {
     pub fn new(config_path: impl Into<String>, initial_display_on: bool) -> Self {
         let binary_path = std::env::var_os("WALLVISION_NATIVE_RENDERER")
+            .or_else(|| std::env::var_os("VIEWPIE_NATIVE_RENDERER"))
             .map(PathBuf::from)
             .or_else(|| {
                 std::env::current_exe()
