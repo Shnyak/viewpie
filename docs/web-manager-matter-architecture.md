@@ -38,9 +38,9 @@ All UI writes go through the same validated config mutation path used by the exi
 Matter is an optional adapter over WallVision Core. It publishes only supported standard Matter device types/clusters and maps incoming commands to the same core operations used by the HTTP API.
 
 ### First phase
-- Bridge/root endpoint and commissioning state.
-- One On/Off endpoint for each selected panel. Panel selection is mutually exclusive; activating one panel updates the On/Off state of all published panel endpoints.
-- One On/Off endpoint for the physical screen.
+- Standard Aggregator bridge root endpoint and commissioning state.
+- One Bridged Node endpoint per selected panel, with Bridged Basic Information and a standard On/Off cluster. Panel selection is mutually exclusive; activating one panel updates the On/Off state of all published panel endpoints.
+- A separate screen-power endpoint with a standard On/Off cluster and a device type chosen to match its semantics (not misrepresented as a camera or a light).
 - Bridge/system reachability and basic diagnostic state where a standard cluster exists.
 - Standard Matter fabrics and Multi-Admin; do not invent a vendor-specific pairing protocol.
 
