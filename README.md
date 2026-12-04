@@ -168,3 +168,18 @@ WallVision — самостоятельное развитие форка [snoac
 
 GPL-3.0-or-later (унаследована от оригинала). Оригинальный код —
 Copyright (c) Sebastian Noack.
+
+
+## Web Manager
+
+The embedded browser UI is available at `http://<wallvision-ip>:8080/manager`. It is served by the existing WallVision process; it does not need a desktop environment, a separate web server, Node.js or a database.
+
+The first Manager increment provides authenticated overview/status, camera registration, panel selection and basic screen/display settings. Enter the installation Bearer token in the login form. The token is held in JavaScript memory only for the current page lifetime and is not written to local storage, URLs or static assets. On the Raspberry Pi it can be read locally with:
+
+```bash
+sudo cat /etc/wallvision/restart.env
+```
+
+All `/api/*` routes remain protected by the existing Bearer-token middleware. Only the static Manager HTML/CSS/JS shell is public. Do not expose port 8080 to the public internet; use a trusted LAN or a properly configured TLS reverse proxy.
+
+Panel grid editing, camera editing/deletion, a dedicated local session/password flow, and Matter commissioning are subsequent increments. The Matter panel currently reports development status; it does not imply that a Matter server is already running.
