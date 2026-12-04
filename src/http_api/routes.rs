@@ -17,6 +17,8 @@ pub fn router(state: AppState) -> Router {
         .route("/api/pause", post(control::pause))
         .route("/api/resume", post(control::resume))
         .route("/api/grid", post(control::grid))
+        .route("/api/tv/show", post(control::show_tv))
+        .route("/api/tv/return", post(control::return_tv))
         .route("/api/fullscreen", post(control::fullscreen))
         .route("/api/reload", post(control::reload))
         // Display settings
