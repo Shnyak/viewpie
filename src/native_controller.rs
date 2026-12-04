@@ -172,7 +172,7 @@ impl NativeRendererController {
         self.cec_command("CEC_SHOW", "show").await
     }
 
-    /// Restore the last non-WallVision HDMI source observed by the renderer.
+    /// Ask the TV to leave WallVision and resume another source if it chooses.
     pub async fn return_tv(&self) -> anyhow::Result<()> {
         self.cec_command("CEC_RETURN", "return").await
     }
