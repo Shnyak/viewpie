@@ -1,6 +1,7 @@
 (function () {
   "use strict";
   var token = "";
+  var editingCamera = null;
   var $ = function (id) { return document.getElementById(id); };
   var api = async function (path, options) {
     options = options || {};
@@ -50,8 +51,48 @@
     $("camera-list").innerHTML = cameras.map(function (camera) {
       return '<article class="list-item"><div><strong>' + escapeHtml(camera.name) + '</strong><small>' +
         (camera.running ? "Поток активен" : "Ожидает") + " · используется панелями: " + camera.ref_count +
-        '</small></div><span class="status-pill">' + escapeHtml(camera.decoder || "auto") + '</span></article>';
+        '</small></div><div class="actions"><span class="status-pill">' + escapeHtml(camera.decoder || "auto") +
+        '</span><button class="secondary camera-test" data-name="' + escapeAttr(camera.name) + '">Проверить</button>' +
+        '<button class="secondary camera-edit" data-name="' + escapeAttr(camera.name) + '">Изменить</button>' +
+        '<button class="danger camera-delete" data-name="' + escapeAttr(camera.name) + '">Удалить</button></div></article>';
     }).join("") || '<p class="muted">Камеры ещё не добавлены.</p>';
+    Array.prototype.forEach.call(document.querySelectorAll(".camera-edit"), function (button) {
+      button.addEventListener("click", async function () {
+        try {
+          var camera = (await api("/api/cameras")).find(function (item) { return item.name === button.dataset.name; });
+          if (!camera) throw new Error("Камера не найдена.");
+          editingCamera = camera.name;
+          $("camera-name").value = camera.name;
+          $("camera-name").readOnly = true;
+          $("camera-url").value = camera.url;
+          $("camera-fullscreen").value = camera.fullscreen_url || "";
+          $("camera-decoder").value = camera.decoder || "auto";
+          $("camera-submit").textContent = "Сохранить изменения";
+          $("camera-form").hidden = false;
+          $("camera-error").textContent = "";
+        } catch (error) { toast(error.message, true); }
+      });
+    });
+    Array.prototype.forEach.call(document.querySelectorAll(".camera-delete"), function (button) {
+      button.addEventListener("click", async function () {
+        var name = button.dataset.name;
+        if (!window.confirm("Удалить камеру «" + name + "»? Камера, используемая панелями, не будет удалена.")) return;
+        try {
+          await api("/api/cameras/" + encodeURIComponent(name), { method: "DELETE" });
+          await loadCameras(); await loadPanels(); await loadStatus(); toast("Камера удалена.");
+        } catch (error) { toast(error.message, true); }
+      });
+    });
+    Array.prototype.forEach.call(document.querySelectorAll(".camera-test"), function (button) {
+      button.addEventListener("click", async function () {
+        button.disabled = true;
+        try {
+          var result = await api("/api/cameras/" + encodeURIComponent(button.dataset.name) + "/test", { method: "POST" });
+          toast(result.ok ? "RTSP доступен" + (result.latency_ms == null ? "." : " · " + result.latency_ms + " мс") : (result.error || "Проверка не пройдена"), !result.ok);
+        } catch (error) { toast(error.message, true); }
+        finally { button.disabled = false; }
+      });
+    });
   };
   var loadPanels = async function () {
     var data = await api("/api/panels");
@@ -91,14 +132,27 @@
   });
   $("refresh").addEventListener("click", function () { refreshAll().then(function () { toast("Данные обновлены."); }).catch(function (e) { toast(e.message, true); }); });
   $("logout").addEventListener("click", function () { token = ""; $("manager").hidden = true; $("login").hidden = false; $("connection").textContent = "Не подключено"; $("connection").classList.remove("online"); });
-  $("camera-add-toggle").addEventListener("click", function () { $("camera-form").hidden = !$("camera-form").hidden; });
-  $("camera-cancel").addEventListener("click", function () { $("camera-form").reset(); $("camera-form").hidden = true; });
+  $("camera-add-toggle").addEventListener("click", function () {
+    editingCamera = null;
+    $("camera-form").reset();
+    $("camera-name").readOnly = false;
+    $("camera-submit").textContent = "Сохранить камеру";
+    $("camera-form").hidden = !$("camera-form").hidden;
+  });
+  $("camera-cancel").addEventListener("click", function () {
+    editingCamera = null; $("camera-form").reset(); $("camera-name").readOnly = false;
+    $("camera-submit").textContent = "Сохранить камеру"; $("camera-form").hidden = true;
+  });
   $("camera-form").addEventListener("submit", async function (event) {
     event.preventDefault(); $("camera-error").textContent = "";
     var name = $("camera-name").value.trim(), url = $("camera-url").value.trim(), full = $("camera-fullscreen").value.trim();
+    var payload = { name: name, url: url, fullscreen_url: full || null, decoder: $("camera-decoder").value };
     try {
-      await api("/api/cameras", { method: "POST", body: JSON.stringify({ name: name, url: url, fullscreen_url: full || null }) });
-      $("camera-form").reset(); $("camera-form").hidden = true; await loadCameras(); await loadStatus(); toast("Камера добавлена.");
+      if (editingCamera) await api("/api/cameras/" + encodeURIComponent(editingCamera), { method: "PUT", body: JSON.stringify(payload) });
+      else await api("/api/cameras", { method: "POST", body: JSON.stringify(payload) });
+      editingCamera = null; $("camera-form").reset(); $("camera-name").readOnly = false;
+      $("camera-submit").textContent = "Сохранить камеру"; $("camera-form").hidden = true;
+      await loadCameras(); await loadStatus(); toast("Камера сохранена.");
     } catch (error) { showError("camera-error", error); }
   });
   $("screen-on").addEventListener("click", async function () { try { await api("/api/resume", { method: "POST" }); await loadStatus(); toast("Экран включён."); } catch (e) { toast(e.message, true); } });
