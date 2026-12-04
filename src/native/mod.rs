@@ -848,8 +848,12 @@ fn run(config: &Config) -> Result<(), String> {
                 "ON" => {
                     let _ = input_tx.send(RendererCommand::DisplayPower(true));
                 }
-                "CEC_SHOW" => { let _ = input_tx.send(RendererCommand::CecShow); }
-                "CEC_RETURN" => { let _ = input_tx.send(RendererCommand::CecReturn); }
+                "CEC_SHOW" => {
+                    let _ = input_tx.send(RendererCommand::CecShow);
+                }
+                "CEC_RETURN" => {
+                    let _ = input_tx.send(RendererCommand::CecReturn);
+                }
                 "STOP" => {
                     input_shutdown.store(true, Ordering::Release);
                     let _ = input_tx.send(RendererCommand::Stop);
@@ -1099,7 +1103,11 @@ fn run(config: &Config) -> Result<(), String> {
 fn report_cec_result(command: &str, result: Result<(), String>) {
     let payload = match result {
         Ok(()) => serde_json::json!({"command": command, "ok": true}),
-        Err(error) => serde_json::json!({"command": command, "ok": false, "error": error}),
+        Err(error) => serde_json::json!({
+            "command": command,
+            "ok": false,
+            "error": error
+        }),
     };
     println!("VIEWPIE_CEC_RESULT {payload}");
 }
