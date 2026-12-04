@@ -3,6 +3,7 @@ name: Tag versioned release
 
 on:
   workflow_dispatch:
+
 permissions:
   contents: write
 
@@ -44,4 +45,3 @@ jobs:
           git tag -a "$tag" -m "WallVision $tag"
           git push origin "refs/tags/$tag"
 
-# Allow the version-tag workflow to run after release-pipeline-only fixes.
