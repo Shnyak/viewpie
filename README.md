@@ -37,7 +37,7 @@
 cargo run --release --features native-pipeline --bin wallvision-native -- /etc/viewpie/viewpie.yaml
 ```
 
-По умолчанию используется `defaults.panel`; для выбора другой панели задайте `VIEWPIE_PANEL=<id>` (legacy environment variable; retained for compatibility). Переменная `WALLVISION_NATIVE_RENDERER` (the legacy `VIEWPIE_NATIVE_RENDERER` is also accepted) позволяет указать путь к бинарнику, если он установлен не рядом с `viewpie`.
+По умолчанию используется `defaults.panel`; для выбора другой панели задайте `WALLVISION_PANEL=<id>` (старое имя `VIEWPIE_PANEL` также поддерживается). Переменная `WALLVISION_NATIVE_RENDERER` (the legacy `VIEWPIE_NATIVE_RENDERER` is also accepted) позволяет указать путь к бинарнику, если он установлен не рядом с `wallvision`.
 
 ## HTTP API
 
