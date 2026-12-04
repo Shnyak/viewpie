@@ -294,23 +294,19 @@ impl Bus {
         while let Ok(command) = self.commands.try_recv() {
             match command {
                 CecCommand::Show(reply) => {
-                    if self.ours == CEC_PHYS_ADDR_INVALID as u16 {
-                        let _ = reply.send(Err(
-                            "WallVision HDMI connector has no CEC physical address".into(),
-                        ));
+                    let result = if self.ours == CEC_PHYS_ADDR_INVALID as u16 {
+                        Err("WallVision HDMI connector has no CEC physical address".into())
+                    } else if self.claim() {
+                        self.set(true, "WallVision selected by request");
+                        Ok(())
                     } else {
-                        let result = if self.claim() {
-                            self.set(true, "WallVision selected by request");
-                            Ok(())
-                        } else {
-                            Err("could not transmit the HDMI-CEC Active Source command".into())
-                        };
-                        let _ = reply.send(result);
-                    }
+                        Err("could not transmit the HDMI-CEC Active Source command".into())
+                    };
+                    let _ = reply.send(result);
                 }
                 CecCommand::Return(reply) => {
                     let target = *self.previous_source.lock().unwrap();
-                    match target {
+                    let result = match target {
                         Some(_) if self.ours != CEC_PHYS_ADDR_INVALID as u16 => {
                             let [hi, lo] = self.ours.to_be_bytes();
                             // INACTIVE_SOURCE is the standards-compliant way
@@ -321,20 +317,17 @@ impl Bus {
                             // that opcode is TV-originated.
                             if self.send(CEC_LOG_ADDR_TV as u8, &[0x9d, hi, lo]) {
                                 self.claimed = false;
-                                let _ = reply.send(Ok(()));
+                                Ok(())
                             } else {
-                                let _ = reply.send(Err(
-                                "could not transmit the HDMI-CEC Inactive Source command".into(),
-                            ));
+                                Err("could not transmit the HDMI-CEC Inactive Source command".into())
                             }
                         }
                         Some(_) => {
-                            let _ = reply.send(Err("WallVision HDMI connector has no CEC physical address".into()));
+                            Err("WallVision HDMI connector has no CEC physical address".into())
                         }
-                        None => {
-                            let _ = reply.send(Err("no previous HDMI source has been observed yet".into()));
-                        }
-                    }
+                        None => Err("no previous HDMI source has been observed yet".into()),
+                    };
+                    let _ = reply.send(result);
                 }
             }
         }
