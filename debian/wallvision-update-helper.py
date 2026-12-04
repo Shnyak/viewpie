@@ -9,6 +9,7 @@ import fcntl
 import hashlib
 import json
 import os
+import platform
 import re
 import selectors
 import signal
@@ -171,14 +172,28 @@ def installed_package_name():
     return None
 
 
-def release_package_assets(release, version, architecture):
-    """Return matching assets for either side of the package-name transition."""
+def release_package_assets(release, version, architecture, codename="bookworm"):
+    """Prefer a distro-matched package; only Bookworm may use legacy asset names."""
     prefixes = ("wallvision_" + version + "-", "viewpie_" + version + "-")
-    suffix = "_" + architecture + ".deb"
-    return [
-        asset for asset in release.get("assets", [])
+    assets = release.get("assets", [])
+    suffix = "_" + codename + "_" + architecture + ".deb"
+    matched = [
+        asset for asset in assets
         if str(asset.get("name", "")).startswith(prefixes)
         and str(asset.get("name", "")).endswith(suffix)
+    ]
+    if matched or codename != "bookworm":
+        return matched
+
+    # Releases published before distro-specific package naming contain only
+    # *_armhf.deb / *_arm64.deb assets, built against Bookworm libraries.
+    legacy_suffix = "_" + architecture + ".deb"
+    return [
+        asset for asset in assets
+        if str(asset.get("name", "")).startswith(prefixes)
+        and str(asset.get("name", "")).endswith(legacy_suffix)
+        and "_trixie_" not in str(asset.get("name", ""))
+        and "_bookworm_" not in str(asset.get("name", ""))
     ]
 
 
@@ -257,8 +272,11 @@ def install_latest_release(preserve_log=False):
         arch = subprocess.check_output(
             ["dpkg", "--print-architecture"], text=True, timeout=10
         ).strip()
-        _write_status(version=version, architecture=arch)
-        event("prepare", f"Выбран релиз {version}, архитектура {arch}")
+        codename = str(platform.freedesktop_os_release().get("VERSION_CODENAME", "")).strip().lower()
+        if codename not in ("bookworm", "trixie"):
+            raise RuntimeError("Unsupported Debian release: " + (codename or "unknown"))
+        _write_status(version=version, architecture=arch, os_codename=codename)
+        event("prepare", f"Выбран релиз {version}, ОС {codename}, архитектура {arch}")
         installed_package = installed_package_name()
         if installed_package is None:
             raise RuntimeError("Neither the legacy Viewpie nor WallVision package is installed")
@@ -274,9 +292,9 @@ def install_latest_release(preserve_log=False):
         if arch not in ("armhf", "arm64"):
             raise RuntimeError("Unsupported Debian architecture: " + arch)
 
-        candidates = release_package_assets(release, version, arch)
+        candidates = release_package_assets(release, version, arch, codename)
         if len(candidates) != 1:
-            raise RuntimeError("The latest release has no unique package for " + arch)
+            raise RuntimeError("The latest release has no unique package for " + codename + "/" + arch)
 
         asset = candidates[0]
         digest = str(asset.get("digest") or "")
