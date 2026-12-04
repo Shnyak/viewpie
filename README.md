@@ -1,4 +1,4 @@
-# viewpie (fork with HTTP API)
+# WallVision — camera wall for Raspberry Pi
 
 > **⚠️ Это форк оригинального проекта**
 >
@@ -29,15 +29,15 @@
 
 ## Нативный видеоконвейер
 
-На ARM-сборках `viewpie` запускает отдельный `viewpie-native`, использующий FFmpeg/libav для декодирования RTSP и настоящий DRM/KMS atomic commit для вывода кадров. API управляет дочерним рендерером: при смене панели, fullscreen, паузе/возобновлении и изменении настроек рендерер перезапускается с нужной сценой. Это освобождает DRM-ресурсы при смене сцены, но может давать короткое затемнение экрана на время перезапуска.
+На ARM-сборках WallVision запускает отдельный `wallvision-native`, использующий FFmpeg/libav для декодирования RTSP и настоящий DRM/KMS atomic commit для вывода кадров. API управляет дочерним рендерером: при смене панели, fullscreen, паузе/возобновлении и изменении настроек рендерер перезапускается с нужной сценой. Это освобождает DRM-ресурсы при смене сцены, но может давать короткое затемнение экрана на время перезапуска.
 
 Для отладки рендерер можно запускать отдельно:
 
 ```bash
-cargo run --release --features native-pipeline --bin viewpie-native -- /etc/viewpie/viewpie.yaml
+cargo run --release --features native-pipeline --bin wallvision-native -- /etc/viewpie/viewpie.yaml
 ```
 
-По умолчанию используется `defaults.panel`; для выбора другой панели задайте `VIEWPIE_PANEL=<id>`. Переменная `VIEWPIE_NATIVE_RENDERER` позволяет указать путь к бинарнику, если он установлен не рядом с `viewpie`.
+По умолчанию используется `defaults.panel`; для выбора другой панели задайте `VIEWPIE_PANEL=<id>` (legacy environment variable; retained for compatibility). Переменная `WALLVISION_NATIVE_RENDERER` (the legacy `VIEWPIE_NATIVE_RENDERER` is also accepted) позволяет указать путь к бинарнику, если он установлен не рядом с `viewpie`.
 
 ## HTTP API
 
@@ -143,16 +143,6 @@ sudo dpkg -i target/debian/viewpie_*_armhf.deb
 systemctl enable --now viewpie
 ```
 
-### Docker
-
-```bash
-docker build -t viewpie .     # Dockerfile (runtime)
-docker run --network host --device /dev/dri/card0 \
-    -v /etc/viewpie:/etc/viewpie viewpie
-```
-
-Готовый `compose.yaml` включён в репозиторий.
-
 ## Тесты
 
 ```bash
@@ -161,7 +151,7 @@ cargo clippy --all-features -- -D warnings
 cargo fmt --all -- --check
 ```
 
-## Лицензия
+## Происхождение и лицензия\n\nWallVision — самостоятельное развитие форка [snoack/viewpie](https://github.com/snoack/viewpie). Авторство оригинального кода Sebastian Noack сохраняется; изменения проекта WallVision ведутся отдельно.\n\n
 
 GPL-3.0-or-later (унаследована от оригинала). Оригинальный код —
 Copyright (c) Sebastian Noack.
