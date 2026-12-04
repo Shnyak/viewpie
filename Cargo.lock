@@ -1786,8 +1786,8 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "accd4ea62f7bb7a82fe23066fb0957d48ef677f6eeb8215f372f52e48bb32426"
 
 [[package]]
-name = "viewpie"
-version = "0.3.5"
+name = "wallvision"
+version = "0.3.6"
 dependencies = [
  "anyhow",
  "async-trait",
