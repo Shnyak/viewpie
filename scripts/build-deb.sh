@@ -83,7 +83,7 @@ for t in $targets; do
             cp /wallvision_*_"$ARCH".deb /out/
         '
 
-    sudo cp "$ROOT"/out/viewpie_*_"$t".deb dist/
+    sudo cp "$ROOT"/out/wallvision_*_"$t".deb dist/
     cleanup
     ROOT=""
 done
