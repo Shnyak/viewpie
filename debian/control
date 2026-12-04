@@ -36,7 +36,7 @@ Depends: ${shlibs:Depends},
          fonts-dejavu-core,
          ffmpeg,
          python3
-Description: Camera wall for Raspberry Pi, on one atomic KMS commit
+Description: WallVision camera wall for Raspberry Pi, on one atomic KMS commit
  WallVision decodes RTSP camera feeds with ffmpeg and scans them out on KMS
  overlay planes, one plane per viewport, with no X11, Wayland, desktop
  environment or compositor.
