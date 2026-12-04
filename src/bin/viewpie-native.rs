@@ -3,7 +3,7 @@
 
 use serde::Serialize;
 use std::collections::HashMap;
-use viewpie::config::{Config, FeedConfig, PanelConfig, ViewportConfig};
+use wallvision::config::{Config, FeedConfig, PanelConfig, ViewportConfig};
 
 #[derive(Serialize)]
 struct NativeConfig<'a> {
@@ -35,7 +35,7 @@ struct NativeDisplay<'a> {
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let path = std::env::args()
         .nth(1)
-        .unwrap_or_else(|| viewpie::DEFAULT_CONFIG_PATH.to_string());
+        .unwrap_or_else(|| wallvision::DEFAULT_CONFIG_PATH.to_string());
     let cfg = Config::load(&path)?;
     let panel_id = std::env::var("VIEWPIE_PANEL").unwrap_or_else(|_| cfg.initial_panel());
     if !cfg.panels.contains_key(&panel_id) {
@@ -109,7 +109,7 @@ fn square_layout(panel: &PanelConfig) -> Result<String, Box<dyn std::error::Erro
 #[cfg(test)]
 mod tests {
     use super::*;
-    use viewpie::config::ViewportConfig;
+    use wallvision::config::ViewportConfig;
 
     fn panel(layout: &str) -> PanelConfig {
         PanelConfig {
