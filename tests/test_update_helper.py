@@ -113,6 +113,11 @@ class UpdateHelperTests(unittest.TestCase):
             [x["name"] for x in helper.release_package_assets(release, "0.3.7", "arm64", "trixie")],
             ["wallvision_0.3.7-1_trixie_arm64.deb"],
         )
+        bookworm_only = {"assets": [{"name": "wallvision_0.3.8-1_bookworm_arm64.deb"}]}
+        self.assertEqual(
+            helper.release_package_assets(bookworm_only, "0.3.8", "arm64", "trixie"),
+            [],
+        )
 
 
 if __name__ == "__main__":
