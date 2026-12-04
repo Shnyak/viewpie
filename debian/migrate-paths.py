@@ -30,7 +30,8 @@ def migrate_paths(paths=PATHS):
     """Move legacy directories and install compatibility symlinks, idempotently."""
     for legacy, canonical, _mode in paths:
         if _lexists(legacy) and legacy.is_symlink():
-            if not _legacy_link_is_valid(legacy, canonical) or not canonical.is_dir():
+            if (not _legacy_link_is_valid(legacy, canonical)
+                    or canonical.is_symlink() or not canonical.is_dir()):
                 raise RuntimeError(f"unexpected legacy path symlink: {legacy}")
             continue
         if _lexists(legacy) and not legacy.is_dir():

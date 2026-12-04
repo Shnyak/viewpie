@@ -39,6 +39,19 @@ class PathMigrationTests(unittest.TestCase):
             self.assertEqual((canonical / "update.log").read_text(), "history")
             self.assertTrue(legacy.is_symlink())
 
+    def test_rejects_a_symlink_as_the_canonical_directory(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            legacy = root / "etc" / "viewpie"
+            canonical = root / "etc" / "wallvision"
+            target = root / "outside"
+            target.mkdir()
+            legacy.parent.mkdir(parents=True)
+            legacy.symlink_to(canonical, target_is_directory=True)
+            canonical.symlink_to(target, target_is_directory=True)
+            with self.assertRaises(RuntimeError):
+                migration.migrate_paths(((legacy, canonical, 0o755),))
+
     def test_existing_destination_aborts_without_moving_legacy_data(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
