@@ -188,7 +188,7 @@ impl NativeRendererController {
             }
             running
                 .stdin
-                .write_all(format!("{command}\\n").as_bytes())
+                .write_all(format!("{command}\n").as_bytes())
                 .await?;
             running.stdin.flush().await?;
         }
