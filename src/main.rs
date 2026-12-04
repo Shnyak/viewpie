@@ -30,7 +30,8 @@ fn main() -> anyhow::Result<()> {
     let config_path = std::env::args()
         .nth(1)
         .unwrap_or_else(|| DEFAULT_CONFIG_PATH.to_string());
-    let bind: SocketAddr = std::env::var("WALLVISION_API_BIND").or_else(|_| std::env::var("VIEWPIE_API_BIND"))
+    let bind: SocketAddr = std::env::var("WALLVISION_API_BIND")
+        .or_else(|_| std::env::var("VIEWPIE_API_BIND"))
         .ok()
         .and_then(|v| v.parse().ok())
         .unwrap_or_else(|| DEFAULT_API_BIND.parse().unwrap());
@@ -68,11 +69,13 @@ fn main() -> anyhow::Result<()> {
     // Resolution: from env override or default HDMI 1080p; the hardware
     // backend replaces it with the detected connector mode.
     let resolution = Resolution {
-        width: std::env::var("WALLVISION_WIDTH").or_else(|_| std::env::var("VIEWPIE_WIDTH"))
+        width: std::env::var("WALLVISION_WIDTH")
+            .or_else(|_| std::env::var("VIEWPIE_WIDTH"))
             .ok()
             .and_then(|v| v.parse().ok())
             .unwrap_or(1920),
-        height: std::env::var("WALLVISION_HEIGHT").or_else(|_| std::env::var("VIEWPIE_HEIGHT"))
+        height: std::env::var("WALLVISION_HEIGHT")
+            .or_else(|_| std::env::var("VIEWPIE_HEIGHT"))
             .ok()
             .and_then(|v| v.parse().ok())
             .unwrap_or(1080),
