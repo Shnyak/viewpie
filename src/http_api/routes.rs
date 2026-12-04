@@ -2,23 +2,33 @@
 // Original project: https://github.com/snoack/viewpie
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Axum route table for the REST API.
+//! Axum route table for the REST API and embedded Web Manager.
 
 use axum::middleware;
 use axum::routing::{get, post, put};
 use axum::Router;
 
 use crate::http_api::handlers::{cameras, control, panels, restart, settings, status, update};
+use crate::http_api::manager;
 use crate::http_api::state::AppState;
 
 pub fn router(state: AppState) -> Router {
     Router::new()
+        // Public static shell only. The Manager's data/actions still use the
+        // authenticated /api routes below.
+        .route("/manager", get(manager::index))
+        .route("/manager/", get(manager::index))
+        .route("/manager/assets/app.js", get(manager::app_js))
+        .route("/manager/assets/app.css", get(manager::app_css))
         // State control
         .route("/api/pause", post(control::pause))
         .route("/api/resume", post(control::resume))
         .route("/api/grid", post(control::grid))
         .route("/api/fullscreen", post(control::fullscreen))
         .route("/api/reload", post(control::reload))
+        // TV source control
+        .route("/api/tv/show", post(control::cec_show))
+        .route("/api/tv/return", post(control::cec_return))
         // Display settings
         .route(
             "/api/settings",
@@ -55,7 +65,6 @@ pub fn router(state: AppState) -> Router {
         .route("/api/update/check", get(update::check))
         .route("/api/update/status", get(update::update_status))
         .route("/api/update/install", post(update::install))
-        // Every API endpoint is private: camera metadata and snapshots are sensitive too.
         .layer(middleware::from_fn(
             crate::http_api::auth::require_api_token,
         ))
