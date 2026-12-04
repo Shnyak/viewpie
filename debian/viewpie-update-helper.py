@@ -163,6 +163,24 @@ def get_installed_package_version(name):
         timeout=10,
     ).strip()
 
+def installed_package_name():
+    """Prefer WallVision, while recognizing installations not yet migrated."""
+    for name in ("wallvision", "viewpie"):
+        if is_package_installed(name):
+            return name
+    return None
+
+
+def release_package_assets(release, version, architecture):
+    """Return matching assets for either side of the package-name transition."""
+    prefixes = ("wallvision_" + version + "-", "viewpie_" + version + "-")
+    suffix = "_" + architecture + ".deb"
+    return [
+        asset for asset in release.get("assets", [])
+        if str(asset.get("name", "")).startswith(prefixes)
+        and str(asset.get("name", "")).endswith(suffix)
+    ]
+
 
 def package_install_command(package, ffmpeg_version):
     """Upgrade Viewpie while pinning FFmpeg to its currently installed build."""
@@ -241,8 +259,8 @@ def install_latest_release(preserve_log=False):
         ).strip()
         _write_status(version=version, architecture=arch)
         event("prepare", f"Выбран релиз {version}, архитектура {arch}")
-        installed_package = "wallvision" if is_package_installed("wallvision") else "viewpie"
-        if not is_package_installed(installed_package):
+        installed_package = installed_package_name()
+        if installed_package is None:
             raise RuntimeError("Neither the legacy Viewpie nor WallVision package is installed")
         event("prepare", "$ dpkg-query -W -f=${Version} " + installed_package)
         current_package_version = get_installed_package_version(installed_package)
@@ -256,13 +274,7 @@ def install_latest_release(preserve_log=False):
         if arch not in ("armhf", "arm64"):
             raise RuntimeError("Unsupported Debian architecture: " + arch)
 
-        prefixes = ("wallvision_" + version + "-", "viewpie_" + version + "-")
-        suffix = "_" + arch + ".deb"
-        candidates = [
-            asset for asset in release.get("assets", [])
-            if str(asset.get("name", "")).startswith(prefixes)
-            and str(asset.get("name", "")).endswith(suffix)
-        ]
+        candidates = release_package_assets(release, version, arch)
         if len(candidates) != 1:
             raise RuntimeError("The latest release has no unique package for " + arch)
 
