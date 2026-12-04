@@ -158,7 +158,11 @@ cargo clippy --all-features -- -D warnings
 cargo fmt --all -- --check
 ```
 
-## Происхождение и лицензия\n\nWallVision — самостоятельное развитие форка [snoack/viewpie](https://github.com/snoack/viewpie). Авторство оригинального кода Sebastian Noack сохраняется; изменения проекта WallVision ведутся отдельно.\n\n
+## Происхождение и лицензия
+
+WallVision — самостоятельное развитие форка [snoack/viewpie](https://github.com/snoack/viewpie). Авторство оригинального кода Sebastian Noack сохраняется; изменения проекта WallVision ведутся отдельно.
+
+
 
 GPL-3.0-or-later (унаследована от оригинала). Оригинальный код —
 Copyright (c) Sebastian Noack.
