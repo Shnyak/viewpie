@@ -180,27 +180,39 @@ impl NativeRendererController {
         let mut receiver = self.renderer_state.subscribe();
         {
             let mut guard = self.child.lock().await;
-            let running = guard.as_mut()
+            let running = guard
+                .as_mut()
                 .ok_or_else(|| anyhow::anyhow!("native renderer is not running"))?;
             if running.child.try_wait()?.is_some() {
                 anyhow::bail!("native renderer is not running");
             }
-            running.stdin.write_all(format!("{command}\n").as_bytes()).await?;
+            running
+                .stdin
+                .write_all(format!("{command}\\n").as_bytes())
+                .await?;
             running.stdin.flush().await?;
         }
+
         let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(5);
         loop {
-            if let Some(result) = receiver.borrow().as_ref()
+            let result = receiver
+                .borrow()
+                .as_ref()
                 .and_then(|state| state.get("cec_result"))
-                .filter(|result| result.get("command").and_then(|v| v.as_str()) == Some(expected))
-            {
-                if result.get("ok").and_then(|v| v.as_bool()) == Some(true) {
+                .filter(|result| {
+                    result.get("command").and_then(|value| value.as_str()) == Some(expected)
+                });
+            if let Some(result) = result {
+                if result.get("ok").and_then(|value| value.as_bool()) == Some(true) {
                     return Ok(());
                 }
-                let message = result.get("error").and_then(|v| v.as_str())
+                let message = result
+                    .get("error")
+                    .and_then(|value| value.as_str())
                     .unwrap_or("HDMI-CEC command failed");
                 anyhow::bail!("{message}");
             }
+
             let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
             if remaining.is_zero() {
                 anyhow::bail!("timed out waiting for HDMI-CEC command result");
