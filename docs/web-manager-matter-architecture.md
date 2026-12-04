@@ -71,6 +71,8 @@ No Docker-based Matter service. Prefer an in-process adapter if it can share the
 | Raspberry Pi OS Bookworm arm64 | Must remain supported | Must remain supported | Optional; verify build/runtime |
 | Raspberry Pi OS Trixie arm64 | Primary RegMon02 target | Must be supported | Primary Matter test target |
 
+Debian packages are built against the matching distribution because Bookworm ships FFmpeg/libavcodec 59 while Trixie ships libavcodec 61. CI and releases therefore need separate artifacts: Bookworm armhf, Bookworm arm64, and Trixie arm64. The self-updater selects by both VERSION_CODENAME and dpkg architecture; old release asset names remain a Bookworm-only fallback.
+
 The application must not require the Waveshare framebuffer or touchscreen. Those devices affect only the optional local display UI.
 
 ## Delivery sequence
