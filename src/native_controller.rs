@@ -20,6 +20,7 @@ pub struct NativeRendererController {
     decoder_status: Arc<RwLock<HashMap<String, serde_json::Value>>>,
     display_on: AtomicBool,
     renderer_state: watch::Sender<Option<serde_json::Value>>,
+    cec_result: watch::Sender<Option<serde_json::Value>>,
 }
 
 impl NativeRendererController {
@@ -35,6 +36,7 @@ impl NativeRendererController {
             .unwrap_or_else(|| PathBuf::from("wallvision-native"));
 
         let (renderer_state, _) = watch::channel(None);
+        let (cec_result, _) = watch::channel(None);
         Self {
             config_path: config_path.into(),
             binary_path,
@@ -43,6 +45,7 @@ impl NativeRendererController {
             decoder_status: Arc::new(RwLock::new(HashMap::new())),
             display_on: AtomicBool::new(initial_display_on),
             renderer_state,
+            cec_result,
         }
     }
 
@@ -176,8 +179,8 @@ impl NativeRendererController {
 
     async fn cec_command(&self, command: &str, expected: &str) -> anyhow::Result<()> {
         let _operation = self.operation.lock().await;
-        self.renderer_state.send_replace(None);
-        let mut receiver = self.renderer_state.subscribe();
+        self.cec_result.send_replace(None);
+        let mut receiver = self.cec_result.subscribe();
         {
             let mut guard = self.child.lock().await;
             let running = guard
@@ -303,6 +306,7 @@ impl NativeRendererController {
             .ok_or_else(|| anyhow::anyhow!("failed to open native renderer stdout"))?;
         let decoder_status = self.decoder_status.clone();
         let renderer_state = self.renderer_state.clone();
+        let cec_result = self.cec_result.clone();
         tokio::spawn(async move {
             let mut lines = BufReader::new(stdout).lines();
             while let Ok(Some(line)) = lines.next_line().await {
@@ -321,9 +325,7 @@ impl NativeRendererController {
                 } else if let Some(payload) = line.strip_prefix("VIEWPIE_CEC_RESULT ") {
                     match serde_json::from_str::<serde_json::Value>(payload) {
                         Ok(result) => {
-                            renderer_state.send_replace(Some(serde_json::json!({
-                                "cec_result": result
-                            })));
+                            cec_result.send_replace(Some(result));
                         }
                         Err(error) => {
                             tracing::warn!("invalid native CEC result: {error}")
