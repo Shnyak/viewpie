@@ -197,11 +197,11 @@ impl NativeRendererController {
             .env("VIEWPIE_PANEL", panel)
             .env(
                 "WALLVISION_SCREEN_ON",
-                if self.display_on.load(Ordering::Acquire) {
-                    "1"
-                } else {
-                    "0"
-                },
+                if self.display_on.load(Ordering::Acquire) { "1" } else { "0" },
+            )
+            .env(
+                "VIEWPIE_SCREEN_ON",
+                if self.display_on.load(Ordering::Acquire) { "1" } else { "0" },
             )
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
