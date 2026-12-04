@@ -2,7 +2,7 @@
 // Original project: https://github.com/snoack/viewpie
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! viewpie — RTSP camera wall for Raspberry Pi (fork with HTTP API).
+//! WallVision — RTSP camera wall for Raspberry Pi (fork with HTTP API).
 //!
 //! Library root exposing the modules of both the original application and
 //! this fork's additions:
@@ -30,6 +30,6 @@ pub mod wall;
 pub use config::{Config, DisplaySettings};
 
 /// Default path of the system-wide configuration file.
-pub const DEFAULT_CONFIG_PATH: &str = "/etc/viewpie/viewpie.yaml";
+pub const DEFAULT_CONFIG_PATH: &str = "/etc/wallvision/wallvision.yaml";
 /// Default HTTP API bind address.
 pub const DEFAULT_API_BIND: &str = "0.0.0.0:8080";
