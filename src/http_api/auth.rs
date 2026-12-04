@@ -46,8 +46,10 @@ fn is_public_manager_asset(method: &Method, path: &str) -> bool {
     method == Method::GET
         && matches!(
             path,
-            "/manager" | "/manager/" |
-            "/manager/assets/app.js" | "/manager/assets/app.css"
+            "/manager"
+                | "/manager/"
+                | "/manager/assets/app.js"
+                | "/manager/assets/app.css"
         )
 }
 
@@ -86,9 +88,15 @@ mod tests {
     #[test]
     fn only_static_manager_get_routes_are_public() {
         assert!(is_public_manager_asset(&Method::GET, "/manager"));
-        assert!(is_public_manager_asset(&Method::GET, "/manager/assets/app.js"));
+        assert!(is_public_manager_asset(
+            &Method::GET,
+            "/manager/assets/app.js"
+        ));
         assert!(!is_public_manager_asset(&Method::POST, "/manager"));
         assert!(!is_public_manager_asset(&Method::GET, "/api/status"));
-        assert!(!is_public_manager_asset(&Method::GET, "/manager/api/config"));
+        assert!(!is_public_manager_asset(
+            &Method::GET,
+            "/manager/api/config"
+        ));
     }
 }
