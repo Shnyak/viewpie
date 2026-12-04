@@ -30,6 +30,6 @@ pub mod wall;
 pub use config::{Config, DisplaySettings};
 
 /// Default path of the system-wide configuration file.
-pub const DEFAULT_CONFIG_PATH: &str = "/etc/wallvision/wallvision.yaml";
+pub const DEFAULT_CONFIG_PATH: &str = "/etc/viewpie/viewpie.yaml";
 /// Default HTTP API bind address.
 pub const DEFAULT_API_BIND: &str = "0.0.0.0:8080";
