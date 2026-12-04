@@ -351,8 +351,8 @@ def install_latest_release(preserve_log=False):
             event("dependencies", "Using FFmpeg " + ffmpeg_version + "; no FFmpeg upgrade requested")
 
             # Let apt resolve the local package's dependencies and configure
-            # the transaction as a whole. --no-upgrade prevents this Viewpie
-            # update from silently replacing existing runtime libraries.
+            # the transaction as a whole. FFmpeg is explicitly pinned to the
+            # installed distro build; apt may update other dependencies if needed.
             event("install", "$ apt-get install local package " + package.name + " — " + package_version)
             run_logged(
                 package_install_command(package, ffmpeg_version),
