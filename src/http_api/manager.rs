@@ -26,11 +26,15 @@ pub async fn index() -> Response {
 }
 
 pub async fn app_js() -> impl IntoResponse {
-    ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
-     include_str!("../../web/manager/app.js"))
+    (
+        [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+        include_str!("../../web/manager/app.js"),
+    )
 }
 
 pub async fn app_css() -> impl IntoResponse {
-    ([(header::CONTENT_TYPE, "text/css; charset=utf-8")],
-     include_str!("../../web/manager/app.css"))
+    (
+        [(header::CONTENT_TYPE, "text/css; charset=utf-8")],
+        include_str!("../../web/manager/app.css"),
+    )
 }
