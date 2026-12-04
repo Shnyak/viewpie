@@ -4,11 +4,6 @@ on:
   push:
     tags:
       - "v*"
-  workflow_run:
-    workflows:
-      - Tag versioned release
-    types:
-      - completed
 
 # Declared per job rather than here: only the jobs that publish need more than
 # to read the repository.
@@ -99,7 +94,7 @@ jobs:
             echo "Cargo.toml version $version does not match tag $tag" >&2
             exit 1
           fi
-          changelog=$(sed -n '1s/^viewpie (\(.*\)-[^-]*).*/\1/p' debian/changelog)
+          changelog=$(sed -n '1s/^wallvision (\(.*\)-[^-]*).*/\1/p' debian/changelog)
           if [ "$changelog" != "$tag" ]; then
             echo "debian/changelog version $changelog does not match tag $tag" >&2
             exit 1
@@ -108,7 +103,7 @@ jobs:
         run: |
           build_date="$(git log -1 --format=%cI)"
           echo "WALLVISION_BUILD_DATE=$build_date" >> "$GITHUB_ENV"
-          echo "VIEWPIE_BUILD_DATE=$build_date" >> "$GITHUB_ENV"
+          echo "WALLVISION_BUILD_DATE=$build_date" >> "$GITHUB_ENV"
       - name: Cross-build the package without Docker
         run: ./scripts/build-deb.sh ${{ matrix.arch }}
       - uses: actions/upload-artifact@v7

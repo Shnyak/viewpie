@@ -13,7 +13,7 @@ use crate::http_api::auth::authorize;
 use crate::http_api::errors::ApiError;
 
 const RELEASE_API: &str = "https://api.github.com/repos/Shnyak/wallvision/releases/latest";
-const UPDATE_SOCKET: &str = "/run/viewpie-update.sock";
+const UPDATE_SOCKET: &str = "/run/wallvision-update.sock";
 
 fn package_architecture() -> &'static str {
     #[cfg(target_arch = "arm")]
@@ -105,8 +105,8 @@ pub async fn check() -> Result<Json<Value>, ApiError> {
 
 /// Return the persisted updater state and the latest bounded journal lines.
 pub async fn update_status() -> Result<Json<Value>, ApiError> {
-    const STATUS_PATH: &str = "/var/lib/viewpie/update-status.json";
-    const LOG_PATH: &str = "/var/lib/viewpie/update.log";
+    const STATUS_PATH: &str = "/var/lib/wallvision/update-status.json";
+    const LOG_PATH: &str = "/var/lib/wallvision/update.log";
     let mut status: Value = match tokio::fs::read_to_string(STATUS_PATH).await {
         Ok(raw) => serde_json::from_str(&raw)
             .unwrap_or_else(|_| json!({"status":"unknown","phase":"unknown","message":"Invalid updater status file"})),

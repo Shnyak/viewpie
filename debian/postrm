@@ -12,8 +12,12 @@ purge)
     # Only what postinst created: the directory goes if it is empty after the
     # default file, so anything else put there is left for its owner to deal
     # with rather than deleted on their behalf.
-    rm -f /etc/viewpie/viewpie.yaml
-    rmdir /etc/viewpie 2>/dev/null || true
+    rm -f /etc/wallvision/viewpie.yaml
+    if rmdir /etc/wallvision 2>/dev/null; then
+        if [ -L /etc/viewpie ] && [ "$(readlink /etc/viewpie)" = "/etc/wallvision" ]; then
+            rm -f /etc/viewpie
+        fi
+    fi
 
     # Guarded on the command rather than on Depends: adduser is a dependency
     # of the package, and by purge time the package may already be removed,

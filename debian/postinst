@@ -24,12 +24,17 @@ configure)
         fi
     done
 
+    # Move persistent data to WallVision paths without copying or overwriting it.
+    # The migration script preflights every path before changing any of them;
+    # legacy paths remain symlinks for old scripts and rollback compatibility.
+    python3 /usr/lib/wallvision/migrate-paths.py
+
     # RTSP urls embed credentials, so the configuration is private and is not
     # a conffile: an upgrade must never prompt about it or overwrite it.
     # Private is the file, not the directory, which anyone may list so that
     # a shell can complete the file's name for them. Set again on every
     # upgrade, which is what opens up the 0750 earlier versions made it.
-    install -d -m 0755 -o "$VP_USER" -g "$VP_USER" /etc/viewpie
+    install -d -m 0755 -o "$VP_USER" -g "$VP_USER" /etc/wallvision
 
     # Keep the reboot credential across upgrades. Older experimental installs
     # Never create a secret in a build/container image; this is only for a real
@@ -37,8 +42,8 @@ configure)
     if [ -d /run/systemd/system ] && [ ! -e /.dockerenv ] &&
        [ ! -e /run/.containerenv ] && [ ! -e /run/systemd/container ]; then
     # used viewpie.env; migrate that value without ever printing it.
-    VP_RESTART_ENV=/etc/viewpie/restart.env
-    VP_OLD_RESTART_ENV=/etc/viewpie/viewpie.env
+    VP_RESTART_ENV=/etc/wallvision/restart.env
+    VP_OLD_RESTART_ENV=/etc/wallvision/viewpie.env
     if [ -L "$VP_RESTART_ENV" ]; then
         echo "wallvision: refusing symlink restart environment at $VP_RESTART_ENV" >&2
         exit 1
@@ -64,23 +69,23 @@ configure)
     chown root:root "$VP_RESTART_ENV"
     chmod 0600 "$VP_RESTART_ENV"
     fi
-    VP_CONFIG=/etc/viewpie/viewpie.yaml
+    VP_CONFIG=/etc/wallvision/viewpie.yaml
     # Never follow a config symlink when repairing ownership: doing so
-    # could change permissions on a file outside /etc/viewpie.
+    # could change permissions on a file outside /etc/wallvision.
     if [ -L "$VP_CONFIG" ]; then
         echo "wallvision: refusing symlink configuration at $VP_CONFIG" >&2
         exit 1
     fi
     if [ ! -e "$VP_CONFIG" ]; then
         install -m 0600 -o "$VP_USER" -g "$VP_USER" \
-            /usr/share/viewpie/viewpie.yaml "$VP_CONFIG"
+            /usr/share/wallvision/viewpie.yaml "$VP_CONFIG"
     else
         # API writes use an atomic rename by the viewpie service account.
         # Repair older root-owned or overly-permissive configs only after a
         # root-only backup, and never replace the user's YAML contents.
         VP_CONFIG_META=$(stat -c '%U:%G:%a' "$VP_CONFIG")
         if [ "$VP_CONFIG_META" != "$VP_USER:$VP_USER:600" ]; then
-            VP_BACKUP_DIR=/var/backups/viewpie
+            VP_BACKUP_DIR=/var/backups/wallvision
             install -d -m 0700 -o root -g root "$VP_BACKUP_DIR"
             VP_BACKUP="$VP_BACKUP_DIR/viewpie.yaml.$(date +%Y%m%d%H%M%S)"
             VP_SUFFIX=0
@@ -100,8 +105,8 @@ configure)
     # leaves describing one as the only step. Said on a first install only
     # ("$2" is the version being upgraded from, and is empty otherwise).
     if [ -z "$2" ]; then
-        echo "Describe your wall in /etc/viewpie/viewpie.yaml, then:"
-        echo "  systemctl restart viewpie"
+        echo "Describe your wall in /etc/wallvision/viewpie.yaml, then:"
+        echo "  systemctl restart wallvision"
     fi
     ;;
 esac

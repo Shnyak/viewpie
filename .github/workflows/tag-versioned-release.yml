@@ -1,17 +1,8 @@
 name: Tag versioned release
-# Create a version tag from the package metadata on main.
+# Create a version tag only after an explicit manual dispatch. A normal merge must not publish a release.
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - main
-    paths:
-      - Cargo.toml
-      - Cargo.lock
-      - debian/changelog
-      - .github/workflows/tag-versioned-release.yml
-
 permissions:
   contents: write
 
@@ -27,7 +18,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           cargo_version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
-          changelog_version=$(sed -n '1s/^viewpie (\(.*\)) unstable;.*/\1/p' debian/changelog)
+          changelog_version=$(sed -n '1s/^wallvision (\(.*\)) unstable;.*/\1/p' debian/changelog)
           expected_changelog="$cargo_version-1"
           if [ "$changelog_version" != "$expected_changelog" ]; then
             echo "Unexpected release versions: Cargo=$cargo_version changelog=$changelog_version" >&2
@@ -44,13 +35,13 @@ jobs:
             echo "Existing tag points to an older commit; moving it to the verified release commit"
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git tag -fa "$tag" -m "Viewpie $tag"
+            git tag -fa "$tag" -m "WallVision $tag"
             git push --force origin "refs/tags/$tag"
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git tag -a "$tag" -m "Viewpie $tag"
+          git tag -a "$tag" -m "WallVision $tag"
           git push origin "refs/tags/$tag"
 
 # Allow the version-tag workflow to run after release-pipeline-only fixes.

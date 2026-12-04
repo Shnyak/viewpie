@@ -37,19 +37,21 @@ endif
 
 override_dh_auto_install:
 	install -D -m 0755 $(BIN) \
-		debian/viewpie/usr/bin/wallvision
-	ln -sf wallvision debian/viewpie/usr/bin/viewpie
+		debian/wallvision/usr/bin/wallvision
+	ln -sf wallvision debian/wallvision/usr/bin/viewpie
 	install -D -m 0755 $(NATIVE_BIN) \
-		debian/viewpie/usr/bin/wallvision-native
-	ln -sf wallvision-native debian/viewpie/usr/bin/viewpie-native
+		debian/wallvision/usr/bin/wallvision-native
+	ln -sf wallvision-native debian/wallvision/usr/bin/viewpie-native
 	install -D -m 0644 examples/wallvision.yaml \
-		debian/viewpie/usr/share/viewpie/viewpie.yaml
+		debian/wallvision/usr/share/wallvision/viewpie.yaml
 	install -D -m 0644 debian/wallvision-update-helper.py \
-		debian/viewpie/usr/lib/viewpie/update-helper.py
-	install -D -m 0644 debian/viewpie-update.service \
-		debian/viewpie/usr/lib/systemd/system/viewpie-update.service
-	install -D -m 0644 debian/viewpie-update.socket \
-		debian/viewpie/usr/lib/systemd/system/viewpie-update.socket
+		debian/wallvision/usr/lib/wallvision/update-helper.py
+	install -D -m 0755 debian/migrate-paths.py \
+		debian/wallvision/usr/lib/wallvision/migrate-paths.py
+	install -D -m 0644 debian/wallvision-update.service \
+		debian/wallvision/usr/lib/systemd/system/wallvision-update.service
+	install -D -m 0644 debian/wallvision-update.socket \
+		debian/wallvision/usr/lib/systemd/system/wallvision-update.socket
 
 # The test suite needs no hardware, but it does need a display to do anything
 # useful, so it is run in CI rather than during a package build.

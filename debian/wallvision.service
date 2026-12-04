@@ -1,5 +1,5 @@
 [Unit]
-Description=Camera wall on KMS overlay planes
+Description=WallVision camera wall on KMS overlay planes
 After=network-online.target
 Wants=network-online.target
 # Keep retrying after runtime failures: a unit systemd has abandoned shows
@@ -15,7 +15,7 @@ User=viewpie
 Group=viewpie
 SupplementaryGroups=video render
 # The config path is the positional CLI argument; there is no --config flag.
-ExecStart=/usr/bin/viewpie /etc/viewpie/viewpie.yaml
+ExecStart=/usr/bin/wallvision /etc/wallvision/viewpie.yaml
 # on-failure, not always: exit 2 is a configuration the wall cannot start
 # from, such as a missing file, YAML that does not parse, or a layout that
 # does not add up. Restarting cannot fix any of those, and retrying every
@@ -39,8 +39,8 @@ NoNewPrivileges=yes
 # This avoids sudo and works without disabling NoNewPrivileges.
 CapabilityBoundingSet=CAP_SYS_BOOT
 AmbientCapabilities=CAP_SYS_BOOT
-EnvironmentFile=-/etc/viewpie/restart.env
-ReadWritePaths=/etc/viewpie
+EnvironmentFile=-/etc/wallvision/restart.env
+ReadWritePaths=/etc/wallvision
 DeviceAllow=char-drm rw
 DeviceAllow=char-video4linux rw
 # The media node beside the decoder, which is its own device class rather than
@@ -56,3 +56,4 @@ DeviceAllow=char-cec rw
 
 [Install]
 WantedBy=multi-user.target
+Alias=viewpie.service
