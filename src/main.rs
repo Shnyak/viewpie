@@ -68,11 +68,11 @@ fn main() -> anyhow::Result<()> {
     // Resolution: from env override or default HDMI 1080p; the hardware
     // backend replaces it with the detected connector mode.
     let resolution = Resolution {
-        width: std::env::var("VIEWPIE_WIDTH")
+        width: std::env::var("WALLVISION_WIDTH").or_else(|_| std::env::var("VIEWPIE_WIDTH"))
             .ok()
             .and_then(|v| v.parse().ok())
             .unwrap_or(1920),
-        height: std::env::var("VIEWPIE_HEIGHT")
+        height: std::env::var("WALLVISION_HEIGHT").or_else(|_| std::env::var("VIEWPIE_HEIGHT"))
             .ok()
             .and_then(|v| v.parse().ok())
             .unwrap_or(1080),
