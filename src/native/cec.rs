@@ -69,7 +69,6 @@ pub fn release() {
 }
 
 /// What a display's television tells the wall.
-#[derive(Default)]
 pub struct Tv {
     command_tx: mpsc::Sender<CecCommand>,
     previous_source: Arc<Mutex<Option<u16>>>,
@@ -301,12 +300,16 @@ impl Bus {
                     let target = *self.previous_source.lock().unwrap();
                     match target {
                         Some(address) if self.ours != CEC_PHYS_ADDR_INVALID as u16 => {
-                            let [hi, lo] = address.to_be_bytes();
-                            // CEC Set Stream Path asks the TV to route to this
-                            // physical address, including 0.0.0.0 for TV apps.
-                            self.send(CEC_LOG_ADDR_BROADCAST as u8, &[0x86, hi, lo]);
+                            let [hi, lo] = self.ours.to_be_bytes();
+                            // INACTIVE_SOURCE is the standards-compliant way
+                            // for the current source to tell the TV it is
+                            // relinquishing the screen. The TV may then select
+                            // its own tuner or request another source. CEC does
+                            // not let a playback device issue SET_STREAM_PATH:
+                            // that opcode is TV-originated.
+                            let _ = address;
+                            self.send(CEC_LOG_ADDR_TV as u8, &[0x9d, hi, lo]);
                             self.claimed = false;
-                            self.set(false, "returned to the previous HDMI source");
                             let _ = reply.send(Ok(()));
                         }
                         Some(_) => {
@@ -676,6 +679,15 @@ mod tests {
 
     fn tv_is_active(bus: &mut Bus) {
         bus.heard(&msg(0, 15, &[CEC_MSG_ACTIVE_SOURCE as u8, 0, 0]));
+    }
+
+    #[test]
+    fn last_external_source_is_remembered_when_the_tv_leaves_wallvision() {
+        let mut wall = at(0x1000);
+        wall.showing(0x2000, "set-top box".into());
+        assert_eq!(*wall.previous_source.lock().unwrap(), Some(0x2000));
+        wall.showing(0x1000, "WallVision".into());
+        assert_eq!(*wall.previous_source.lock().unwrap(), Some(0x2000));
     }
 
     #[test]
