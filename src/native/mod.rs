@@ -1096,6 +1096,14 @@ fn run(config: &Config) -> Result<(), String> {
     result
 }
 
+fn report_cec_result(command: &str, result: Result<(), String>) {
+    let payload = match result {
+        Ok(()) => serde_json::json!({"command": command, "ok": true}),
+        Err(error) => serde_json::json!({"command": command, "ok": false, "error": error}),
+    };
+    println!("VIEWPIE_CEC_RESULT {payload}");
+}
+
 enum RendererCommand {
     DisplayPower(bool),
     CecShow,
@@ -1599,6 +1607,20 @@ fn run_walls(
         while let Ok(command) = commands.try_recv() {
             match command {
                 RendererCommand::DisplayPower(on) => display_requested_on = on,
+                RendererCommand::CecShow => {
+                    let result = walls.first()
+                        .and_then(|wall| wall.tv.as_ref())
+                        .ok_or_else(|| "HDMI-CEC is unavailable for this display".to_string())
+                        .and_then(|tv| tv.show());
+                    report_cec_result("show", result);
+                }
+                RendererCommand::CecReturn => {
+                    let result = walls.first()
+                        .and_then(|wall| wall.tv.as_ref())
+                        .ok_or_else(|| "HDMI-CEC is unavailable for this display".to_string())
+                        .and_then(|tv| tv.return_to_previous());
+                    report_cec_result("return", result);
+                }
                 RendererCommand::SelectPanel(panel) => {
                     if let Some(wall) = walls.first_mut() {
                         wall.reported_fullscreen = None;
