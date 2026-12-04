@@ -193,9 +193,10 @@ impl NativeRendererController {
         let mut command = Command::new(&self.binary_path);
         command
             .arg(&self.config_path)
+            .env("WALLVISION_PANEL", panel)
             .env("VIEWPIE_PANEL", panel)
             .env(
-                "VIEWPIE_SCREEN_ON",
+                "WALLVISION_SCREEN_ON",
                 if self.display_on.load(Ordering::Acquire) {
                     "1"
                 } else {
@@ -207,8 +208,10 @@ impl NativeRendererController {
             .stderr(Stdio::inherit());
 
         if let Some(camera) = fullscreen {
+            command.env("WALLVISION_FULLSCREEN", camera);
             command.env("VIEWPIE_FULLSCREEN", camera);
         } else {
+            command.env_remove("WALLVISION_FULLSCREEN");
             command.env_remove("VIEWPIE_FULLSCREEN");
         }
 
