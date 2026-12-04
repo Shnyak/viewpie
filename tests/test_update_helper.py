@@ -84,5 +84,30 @@ class UpdateHelperTests(unittest.TestCase):
             self.assertEqual(helper.missing_runtime_packages(), ["fonts-dejavu-core"])
 
 
+    def test_installed_package_prefers_wallvision_and_falls_back_to_viewpie(self):
+        with patch.object(helper, "is_package_installed", side_effect=lambda name: name == "wallvision"):
+            self.assertEqual(helper.installed_package_name(), "wallvision")
+        with patch.object(helper, "is_package_installed", side_effect=lambda name: name == "viewpie"):
+            self.assertEqual(helper.installed_package_name(), "viewpie")
+        with patch.object(helper, "is_package_installed", return_value=False):
+            self.assertIsNone(helper.installed_package_name())
+
+    def test_release_asset_selection_accepts_both_package_names(self):
+        release = {"assets": [
+            {"name": "viewpie_0.3.6-1_armhf.deb"},
+            {"name": "wallvision_0.3.7-1_armhf.deb"},
+            {"name": "wallvision_0.3.7-1_arm64.deb"},
+            {"name": "wallvision_0.3.7-1_amd64.deb"},
+        ]}
+        self.assertEqual(
+            [x["name"] for x in helper.release_package_assets(release, "0.3.6", "armhf")],
+            ["viewpie_0.3.6-1_armhf.deb"],
+        )
+        self.assertEqual(
+            [x["name"] for x in helper.release_package_assets(release, "0.3.7", "armhf")],
+            ["wallvision_0.3.7-1_armhf.deb"],
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
