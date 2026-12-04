@@ -201,7 +201,6 @@ impl NativeRendererController {
             let result = receiver
                 .borrow()
                 .as_ref()
-                .and_then(|state| state.get("cec_result"))
                 .cloned()
                 .filter(|result| {
                     result.get("command").and_then(|value| value.as_str()) == Some(expected)
