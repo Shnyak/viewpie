@@ -320,9 +320,13 @@ impl NativeRendererController {
                 } else if let Some(payload) = line.strip_prefix("VIEWPIE_CEC_RESULT ") {
                     match serde_json::from_str::<serde_json::Value>(payload) {
                         Ok(result) => {
-                            renderer_state.send_replace(Some(serde_json::json!({"cec_result": result})));
+                            renderer_state.send_replace(Some(serde_json::json!({
+                                "cec_result": result
+                            })));
                         }
-                        Err(error) => tracing::warn!("invalid native CEC result: {error}"),
+                        Err(error) => {
+                            tracing::warn!("invalid native CEC result: {error}")
+                        }
                     }
                 } else if let Some(payload) = line.strip_prefix("VIEWPIE_DECODER_STATUS ") {
                     match serde_json::from_str::<serde_json::Value>(payload) {
