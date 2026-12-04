@@ -15,7 +15,7 @@
   <main class="shell">
     <section id="login" class="panel login-panel">
       <h1>Подключение к WallVision</h1>
-      <p class="muted">Введите локальный API-токен установки. Он хранится только в памяти текущей вкладки. На Raspberry Pi токен можно посмотреть командой <code>sudo cat /etc/wallvision/restart.env</code>.</p>
+      <p class="muted">Введите локальный API-токен установки. Он хранится только в памяти текущей вкладки. На Raspberry Pi значение токена можно вывести командой <code>sudo sed -n 's/^WALLVISION_RESTART_TOKEN=//p' /etc/wallvision/restart.env</code>.</p>
       <form id="login-form">
         <label for="token">API token</label>
         <input id="token" type="password" autocomplete="current-password" required>
