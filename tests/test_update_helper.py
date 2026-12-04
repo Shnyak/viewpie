@@ -97,15 +97,21 @@ class UpdateHelperTests(unittest.TestCase):
             {"name": "viewpie_0.3.6-1_armhf.deb"},
             {"name": "wallvision_0.3.7-1_armhf.deb"},
             {"name": "wallvision_0.3.7-1_arm64.deb"},
+            {"name": "wallvision_0.3.7-1_bookworm_armhf.deb"},
+            {"name": "wallvision_0.3.7-1_trixie_arm64.deb"},
             {"name": "wallvision_0.3.7-1_amd64.deb"},
         ]}
         self.assertEqual(
-            [x["name"] for x in helper.release_package_assets(release, "0.3.6", "armhf")],
+            [x["name"] for x in helper.release_package_assets(release, "0.3.6", "armhf", "bookworm")],
             ["viewpie_0.3.6-1_armhf.deb"],
         )
         self.assertEqual(
-            [x["name"] for x in helper.release_package_assets(release, "0.3.7", "armhf")],
-            ["wallvision_0.3.7-1_armhf.deb"],
+            [x["name"] for x in helper.release_package_assets(release, "0.3.7", "armhf", "bookworm")],
+            ["wallvision_0.3.7-1_bookworm_armhf.deb"],
+        )
+        self.assertEqual(
+            [x["name"] for x in helper.release_package_assets(release, "0.3.7", "arm64", "trixie")],
+            ["wallvision_0.3.7-1_trixie_arm64.deb"],
         )
 
 
