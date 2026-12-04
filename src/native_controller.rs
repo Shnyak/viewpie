@@ -24,14 +24,14 @@ pub struct NativeRendererController {
 
 impl NativeRendererController {
     pub fn new(config_path: impl Into<String>, initial_display_on: bool) -> Self {
-        let binary_path = std::env::var_os("VIEWPIE_NATIVE_RENDERER")
+        let binary_path = std::env::var_os("WALLVISION_NATIVE_RENDERER")
             .map(PathBuf::from)
             .or_else(|| {
                 std::env::current_exe()
                     .ok()
-                    .and_then(|p| p.parent().map(|d| d.join("viewpie-native")))
+                    .and_then(|p| p.parent().map(|d| d.join("wallvision-native")))
             })
-            .unwrap_or_else(|| PathBuf::from("viewpie-native"));
+            .unwrap_or_else(|| PathBuf::from("wallvision-native"));
 
         let (renderer_state, _) = watch::channel(None);
         Self {
@@ -260,7 +260,7 @@ impl NativeRendererController {
                 } else {
                     // Preserve the renderer's existing journal output while
                     // reserving the prefixed line for machine-readable events.
-                    tracing::info!(target: "viewpie::native", "{}", line);
+                    tracing::info!(target: "wallvision::native", "{}", line);
                 }
             }
         });
