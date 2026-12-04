@@ -11,7 +11,7 @@ on:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
       # The tests need libav to build against, but no hardware: nothing here
@@ -64,7 +64,7 @@ jobs:
 
   build:
     needs: test
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     strategy:
       # Both architectures, because they disagree: every libav struct offset
       # differs between them, and a 32-bit build has caught mistakes a 64-bit
