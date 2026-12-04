@@ -2,7 +2,7 @@
 //! Shared Bearer-token authorization for the complete HTTP API.
 use axum::{
     body::Body,
-    http::{header::AUTHORIZATION, HeaderMap, Request},
+    http::{header::AUTHORIZATION, HeaderMap, Method, Request},
     middleware::Next,
     response::{IntoResponse, Response},
 };
@@ -40,7 +40,21 @@ pub fn authorize(headers: &HeaderMap) -> Result<(), ApiError> {
     Ok(())
 }
 
+/// Only the static Manager shell is public. Every data/action route remains
+/// under /api and must pass Bearer-token authorization.
+fn is_public_manager_asset(method: &Method, path: &str) -> bool {
+    method == Method::GET
+        && matches!(
+            path,
+            "/manager" | "/manager/" |
+            "/manager/assets/app.js" | "/manager/assets/app.css"
+        )
+}
+
 pub async fn require_api_token(request: Request<Body>, next: Next) -> Response {
+    if is_public_manager_asset(request.method(), request.uri().path()) {
+        return next.run(request).await;
+    }
     match authorize(request.headers()) {
         Ok(()) => next.run(request).await,
         Err(error) => error.into_response(),
@@ -58,7 +72,8 @@ fn constant_time_eq(expected: &[u8], supplied: &[u8]) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::constant_time_eq;
+    use super::{constant_time_eq, is_public_manager_asset};
+    use axum::http::Method;
 
     #[test]
     fn bearer_token_comparison_is_exact() {
@@ -66,5 +81,14 @@ mod tests {
         assert!(!constant_time_eq(b"secret", b"secret "));
         assert!(!constant_time_eq(b"secret", b""));
         assert!(!constant_time_eq(b"secret", b"secreT"));
+    }
+
+    #[test]
+    fn only_static_manager_get_routes_are_public() {
+        assert!(is_public_manager_asset(&Method::GET, "/manager"));
+        assert!(is_public_manager_asset(&Method::GET, "/manager/assets/app.js"));
+        assert!(!is_public_manager_asset(&Method::POST, "/manager"));
+        assert!(!is_public_manager_asset(&Method::GET, "/api/status"));
+        assert!(!is_public_manager_asset(&Method::GET, "/manager/api/config"));
     }
 }
