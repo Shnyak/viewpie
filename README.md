@@ -177,7 +177,7 @@ The embedded browser UI is available at `http://<wallvision-ip>:8080/manager`. I
 The first Manager increment provides authenticated overview/status, camera registration, panel selection and basic screen/display settings. Enter the installation Bearer token in the login form. The token is held in JavaScript memory only for the current page lifetime and is not written to local storage, URLs or static assets. On the Raspberry Pi it can be read locally with:
 
 ```bash
-sudo sed -n 's/^WALLVISION_RESTART_TOKEN=//p' /etc/wallvision/restart.env
+sudo sed -n -e 's/^WALLVISION_RESTART_TOKEN=//p' -e 's/^VIEWPIE_RESTART_TOKEN=//p' /etc/wallvision/restart.env
 ```
 
 All `/api/*` routes remain protected by the existing Bearer-token middleware. Only the static Manager HTML/CSS/JS shell is public. Do not expose port 8080 to the public internet; use a trusted LAN or a properly configured TLS reverse proxy.
