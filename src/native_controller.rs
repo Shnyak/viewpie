@@ -175,9 +175,9 @@ impl NativeRendererController {
     }
 
     async fn cec_command(&self, command: &str, expected: &str) -> anyhow::Result<()> {
+        let _operation = self.operation.lock().await;
         self.renderer_state.send_replace(None);
         let mut receiver = self.renderer_state.subscribe();
-        let _operation = self.operation.lock().await;
         {
             let mut guard = self.child.lock().await;
             let running = guard.as_mut()
