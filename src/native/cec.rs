@@ -71,7 +71,6 @@ pub fn release() {
 /// What a display's television tells the wall.
 pub struct Tv {
     command_tx: mpsc::Sender<CecCommand>,
-    previous_source: Arc<Mutex<Option<u16>>>,
     /// Whether it is showing the wall.
     pub watched: AtomicBool,
     /// The keys pressed on its remote since the wall last took them, as CEC
@@ -111,7 +110,6 @@ pub fn watch(card: u32, connector: u32, name: &str) -> Result<Arc<Tv>, String> {
     let previous_source = Arc::new(Mutex::new(None));
     let tv = Arc::new(Tv {
         command_tx,
-        previous_source: previous_source.clone(),
         watched: AtomicBool::new(true),
         keys: Mutex::default(),
     });
@@ -299,7 +297,7 @@ impl Bus {
                 CecCommand::Return(reply) => {
                     let target = *self.previous_source.lock().unwrap();
                     match target {
-                        Some(address) if self.ours != CEC_PHYS_ADDR_INVALID as u16 => {
+                        Some(_) if self.ours != CEC_PHYS_ADDR_INVALID as u16 => {
                             let [hi, lo] = self.ours.to_be_bytes();
                             // INACTIVE_SOURCE is the standards-compliant way
                             // for the current source to tell the TV it is
@@ -307,7 +305,6 @@ impl Bus {
                             // its own tuner or request another source. CEC does
                             // not let a playback device issue SET_STREAM_PATH:
                             // that opcode is TV-originated.
-                            let _ = address;
                             self.send(CEC_LOG_ADDR_TV as u8, &[0x9d, hi, lo]);
                             self.claimed = false;
                             let _ = reply.send(Ok(()));
@@ -632,7 +629,6 @@ mod tests {
         let previous_source = Arc::new(Mutex::new(None));
         let tv = Arc::new(Tv {
             command_tx,
-            previous_source: previous_source.clone(),
             watched: AtomicBool::new(true),
             keys: Mutex::default(),
         });
