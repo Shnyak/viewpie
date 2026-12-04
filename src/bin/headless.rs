@@ -14,15 +14,15 @@ use anyhow::Context;
 use tracing::info;
 use tracing_subscriber::EnvFilter;
 
-use viewpie::config::Config;
-use viewpie::http_api;
-use viewpie::kms::{DisplayBackend, HeadlessBackend};
-use viewpie::wall::Resolution;
+use wallvision::config::Config;
+use wallvision::http_api;
+use wallvision::kms::{DisplayBackend, HeadlessBackend};
+use wallvision::wall::Resolution;
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     let filter =
-        EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info,viewpie=debug"));
+        EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info,wallvision=debug"));
     tracing_subscriber::fmt().with_env_filter(filter).init();
 
     let config_path = std::env::args()
@@ -43,7 +43,7 @@ async fn main() -> anyhow::Result<()> {
     };
 
     let state = http_api::run(cfg, backend, resolution, &config_path, bind, None).await?;
-    info!(%bind, "headless viewpie ready");
+    info!(%bind, "headless WallVision ready");
 
     tokio::signal::ctrl_c().await?;
     let _ = state.manager.pause().await;
