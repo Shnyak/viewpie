@@ -76,7 +76,8 @@ pub async fn check() -> Result<Json<Value>, ApiError> {
         .and_then(|assets| {
             assets.iter().find(|asset| {
                 let name = asset.get("name").and_then(Value::as_str).unwrap_or("");
-                (name.starts_with(&prefix) || name.starts_with(&legacy_prefix)) && name.ends_with(&suffix)
+                (name.starts_with(&prefix) || name.starts_with(&legacy_prefix))
+                    && name.ends_with(&suffix)
             })
         });
     let digest_available = asset
