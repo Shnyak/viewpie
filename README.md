@@ -129,7 +129,10 @@ rest_command:
 sudo apt install libavformat-dev libavcodec-dev libswscale-dev \
     libavutil-dev libdrm-dev pkg-config libcec-dev
 cargo build --release --features hw
-sudo cp target/release/viewpie target/release/viewpie-native /usr/bin/
+sudo install -m 0755 target/release/wallvision /usr/bin/wallvision
+sudo install -m 0755 target/release/wallvision-native /usr/bin/wallvision-native
+sudo ln -sfn wallvision /usr/bin/viewpie
+sudo ln -sfn wallvision-native /usr/bin/viewpie-native
 ```
 
 Без аппаратного вывода (только API, для разработки):
@@ -137,9 +140,13 @@ sudo cp target/release/viewpie target/release/viewpie-native /usr/bin/
 
 ### .deb пакет (armhf)
 
+Переходный выпуск 0.3.6 пока сохраняет Debian-имя пакета `viewpie`, чтобы
+установщик предыдущей версии мог его обновить. Внутри пакета уже используются
+бинарники WallVision, а старые имена доступны как совместимые ссылки.
+
 ```bash
-./scripts/build-deb.sh        # cross-compile через Dockerfile.build
-sudo dpkg -i target/debian/viewpie_*_armhf.deb
+./scripts/build-deb.sh armhf   # cross-build в Debian Bookworm chroot, без Docker
+sudo dpkg -i dist/viewpie_*_armhf.deb
 systemctl enable --now viewpie
 ```
 
