@@ -13,7 +13,9 @@ pub const TOKEN_ENV: &str = "WALLVISION_RESTART_TOKEN";
 pub const LEGACY_TOKEN_ENV: &str = "VIEWPIE_RESTART_TOKEN";
 
 fn restart_token() -> Option<String> {
-    std::env::var(TOKEN_ENV).or_else(|_| std::env::var(LEGACY_TOKEN_ENV)).ok()
+    std::env::var(TOKEN_ENV)
+        .or_else(|_| std::env::var(LEGACY_TOKEN_ENV))
+        .ok()
 }
 
 pub fn token_configured() -> bool {
