@@ -22,7 +22,7 @@ import urllib.request
 import uuid
 from pathlib import Path
 
-RELEASE_API = "https://api.github.com/repos/Shnyak/viewpie/releases/latest"
+RELEASE_API = "https://api.github.com/repos/Shnyak/wallvision/releases/latest"
 CACHE_DIR = Path("/var/cache/viewpie-update")
 STATE_DIR = Path("/var/lib/viewpie")
 STATUS_PATH = STATE_DIR / "update-status.json"
@@ -241,13 +241,12 @@ def install_latest_release(preserve_log=False):
         ).strip()
         _write_status(version=version, architecture=arch)
         event("prepare", f"Выбран релиз {version}, архитектура {arch}")
-        event("prepare", "$ dpkg-query -W -f=${Version} viewpie")
-        current_viewpie_version = subprocess.check_output(
-            ["dpkg-query", "-W", "-f=${Version}", "viewpie"],
-            text=True,
-            timeout=10,
-        ).strip()
-        installed_release_version = current_viewpie_version.rsplit("-", 1)[0]
+        installed_package = "wallvision" if is_package_installed("wallvision") else "viewpie"
+        if not is_package_installed(installed_package):
+            raise RuntimeError("Neither the legacy Viewpie nor WallVision package is installed")
+        event("prepare", "$ dpkg-query -W -f=${Version} " + installed_package)
+        current_package_version = get_installed_package_version(installed_package)
+        installed_release_version = current_package_version.rsplit("-", 1)[0]
         if installed_release_version == version:
             event("complete", "Уже установлена последняя версия " + version, "success",
                   exit_code=0, finished_at=__import__("datetime").datetime.now(
@@ -257,11 +256,11 @@ def install_latest_release(preserve_log=False):
         if arch not in ("armhf", "arm64"):
             raise RuntimeError("Unsupported Debian architecture: " + arch)
 
-        prefix = "viewpie_" + version + "-"
+        prefixes = ("wallvision_" + version + "-", "viewpie_" + version + "-")
         suffix = "_" + arch + ".deb"
         candidates = [
             asset for asset in release.get("assets", [])
-            if str(asset.get("name", "")).startswith(prefix)
+            if str(asset.get("name", "")).startswith(prefixes)
             and str(asset.get("name", "")).endswith(suffix)
         ]
         if len(candidates) != 1:
@@ -274,7 +273,7 @@ def install_latest_release(preserve_log=False):
 
         event("download", "$ GET " + str(asset["browser_download_url"]) + " -> " + str(asset.get("name", "")))
         CACHE_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
-        fd, temp_name = tempfile.mkstemp(prefix="viewpie-", suffix=".deb", dir=CACHE_DIR)
+        fd, temp_name = tempfile.mkstemp(prefix="wallvision-", suffix=".deb", dir=CACHE_DIR)
         os.fchmod(fd, 0o600)
         os.close(fd)
         package = Path(temp_name)
@@ -309,8 +308,9 @@ def install_latest_release(preserve_log=False):
             package_name = read_deb_field(package, "Package")
             package_version = read_deb_field(package, "Version")
             package_arch = read_deb_field(package, "Architecture")
+            expected_package_name = "wallvision" if str(asset.get("name", "")).startswith("wallvision_") else "viewpie"
             if (
-                package_name != "viewpie"
+                package_name != expected_package_name
                 or package_version.rsplit("-", 1)[0] != version
                 or package_arch != arch
             ):
