@@ -289,9 +289,13 @@ impl Bus {
                     if self.ours == CEC_PHYS_ADDR_INVALID as u16 {
                         let _ = reply.send(Err("WallVision HDMI connector has no CEC physical address".into()));
                     } else {
-                        self.claim();
-                        self.set(true, "WallVision selected by request");
-                        let _ = reply.send(Ok(()));
+                        let result = if self.claim() {
+                            self.set(true, "WallVision selected by request");
+                            Ok(())
+                        } else {
+                            Err("could not transmit the HDMI-CEC Active Source command".into())
+                        };
+                        let _ = reply.send(result);
                     }
                 }
                 CecCommand::Return(reply) => {
@@ -305,9 +309,12 @@ impl Bus {
                             // its own tuner or request another source. CEC does
                             // not let a playback device issue SET_STREAM_PATH:
                             // that opcode is TV-originated.
-                            self.send(CEC_LOG_ADDR_TV as u8, &[0x9d, hi, lo]);
-                            self.claimed = false;
-                            let _ = reply.send(Ok(()));
+                            if self.send(CEC_LOG_ADDR_TV as u8, &[0x9d, hi, lo]) {
+                                self.claimed = false;
+                                let _ = reply.send(Ok(()));
+                            } else {
+                                let _ = reply.send(Err("could not transmit the HDMI-CEC Inactive Source command".into()));
+                            }
                         }
                         Some(_) => {
                             let _ = reply.send(Err("WallVision HDMI connector has no CEC physical address".into()));
@@ -550,13 +557,14 @@ impl Bus {
         self.ours & mask == at
     }
 
-    fn claim(&mut self) {
-        self.claimed = true;
+    fn claim(&mut self) -> bool {
         let [hi, lo] = self.ours.to_be_bytes();
-        self.send(
+        let sent = self.send(
             CEC_LOG_ADDR_BROADCAST as u8,
             &[CEC_MSG_ACTIVE_SOURCE as u8, hi, lo],
         );
+        self.claimed = sent;
+        sent
     }
 
     fn set(&self, watched: bool, why: &str) {
@@ -571,17 +579,17 @@ impl Bus {
     /// everything, and a missed reply is only a question asked again at the
     /// next change. A message the kernel refuses is, once, since it means the
     /// wall cannot say anything at all.
-    fn send(&mut self, to: u8, body: &[u8]) {
+    fn send(&mut self, to: u8, body: &[u8]) -> bool {
         // From the adapter's own logical address, which the kernel wants
         // written in rather than filling it in: a message that names another
         // is refused. Read each time, since it is claimed again whenever
         // the display is plugged back in, and messages are few.
         let Ok(addrs) = (unsafe { ioctl::ioctl(&self.adapter, GetLogAddrs::new()) }) else {
-            return;
+            return false;
         };
         let me = addrs.log_addr[0];
         if addrs.num_log_addrs == 0 || me as u32 == CEC_LOG_ADDR_INVALID {
-            return;
+            return false;
         }
         let mut msg = cec_msg {
             len: 1 + body.len() as u32,
@@ -589,10 +597,14 @@ impl Bus {
         };
         msg.msg[0] = (me << 4) | to;
         msg.msg[1..=body.len()].copy_from_slice(body);
-        if let Err(e) = unsafe { ioctl::ioctl(&self.adapter, Transmit::new(&mut msg)) } {
-            if !self.refused {
-                self.refused = true;
-                eprintln!("{}: CEC: could not send: {e}", self.name);
+        match unsafe { ioctl::ioctl(&self.adapter, Transmit::new(&mut msg)) } {
+            Ok(_) => true,
+            Err(e) => {
+                if !self.refused {
+                    self.refused = true;
+                    eprintln!("{}: CEC: could not send: {e}", self.name);
+                }
+                false
             }
         }
     }
