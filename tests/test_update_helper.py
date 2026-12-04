@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 SPEC = importlib.util.spec_from_file_location(
-    "viewpie_update_helper", ROOT / "debian" / "viewpie-update-helper.py"
+    "viewpie_update_helper", ROOT / "debian" / "wallvision-update-helper.py"
 )
 helper = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(helper)
