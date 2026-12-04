@@ -12,17 +12,19 @@ use crate::http_api::errors::ApiError;
 pub const TOKEN_ENV: &str = "WALLVISION_RESTART_TOKEN";
 pub const LEGACY_TOKEN_ENV: &str = "VIEWPIE_RESTART_TOKEN";
 
+fn restart_token() -> Option<String> {
+    std::env::var(TOKEN_ENV).or_else(|_| std::env::var(LEGACY_TOKEN_ENV)).ok()
+}
+
 pub fn token_configured() -> bool {
-    std::env::var(TOKEN_ENV)
-        .map(|value| !value.trim().is_empty())
-        .unwrap_or(false)
+    restart_token().is_some_and(|value| !value.trim().is_empty())
 }
 
 pub fn authorize(headers: &HeaderMap) -> Result<(), ApiError> {
-    let expected = std::env::var(TOKEN_ENV).unwrap_or_default();
+    let expected = restart_token().unwrap_or_default();
     if expected.trim().is_empty() {
         return Err(ApiError::Unavailable(
-            "API token is not configured on the Viewpie service".into(),
+            "API token is not configured on the WallVision service".into(),
         ));
     }
     let supplied = headers
