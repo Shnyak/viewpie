@@ -176,20 +176,8 @@ impl Drop for Server {
 }
 
 fn bin_path() -> PathBuf {
-    // Integration tests run after `cargo build`; locate the debug binary.
-    let mut p = std::env::current_exe()
-        .unwrap()
-        .parent() // .../debug/deps
-        .and_then(|d| d.parent()) // .../debug
-        .expect("target dir")
-        .to_path_buf();
-    p.push("wallvision-headless");
-    assert!(
-        p.exists(),
-        "wallvision-headless binary not found at {} — does cargo build it?",
-        p.display()
-    );
-    p
+    // Cargo supplies the exact executable path for integration-test targets.
+    PathBuf::from(env!("CARGO_BIN_EXE_wallvision-headless"))
 }
 
 /// The single port used by the shared headless server for this test process.
