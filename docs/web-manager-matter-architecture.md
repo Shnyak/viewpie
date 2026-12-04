@@ -52,7 +52,7 @@ Matter Camera (Matter 1.5+) is not equivalent to publishing an RTSP URL. It requ
 
 ## Matter stack investigation
 
-Candidate: project-chip/rs-matter (Rust, Apache-2.0). The upstream project documents Matter 1.6 support and successful operation with Home Assistant and other major ecosystems. Its API is explicitly not stable and the project is a toolkit rather than a turnkey Linux daemon. Linux network, persistence, cryptography and mDNS integration must be assembled and tested.
+Candidate: project-chip/rs-matter 0.5.1 (Rust, Apache-2.0; source reviewed 2026-12-04). Upstream documents Matter 1.6 support and successful operation with Home Assistant and other major ecosystems. The workspace includes Linux Ethernet On/Off and bridge examples, uses an async-io/futures-lite host stack and provides built-in mDNS plus optional Avahi/zeroconf integrations. The crate's declared Rust minimum is 1.92. Its API is explicitly not stable and the project is a toolkit rather than a turnkey Linux daemon. Linux network, persistence, cryptography and mDNS integration must be assembled and tested. This is a strong PoC candidate, not yet a production dependency decision.
 
 Before pinning it as a production dependency:
 - Build a minimal Linux Ethernet/Wi-Fi accessory example on ARM64.
