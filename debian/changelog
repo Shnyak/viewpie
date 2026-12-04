@@ -5,7 +5,7 @@ viewpie (0.3.6-1) unstable; urgency=medium
   * Install the renamed WallVision binaries with legacy executable aliases.
   * Prepare the updater to accept both legacy and WallVision package assets.
 
- -- Shnyak <95693971+Shnyak@users.noreply.github.com>  Sat, 14 Nov 2026 00:00:00 +0000
+ -- Shnyak <95693971+Shnyak@users.noreply.github.com>  Fri, 04 Dec 2026 12:00:00 +0300
 
 viewpie (0.3.4-1) unstable; urgency=medium
 
