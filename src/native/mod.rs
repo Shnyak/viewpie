@@ -848,6 +848,8 @@ fn run(config: &Config) -> Result<(), String> {
                 "ON" => {
                     let _ = input_tx.send(RendererCommand::DisplayPower(true));
                 }
+                "CEC_SHOW" => { let _ = input_tx.send(RendererCommand::CecShow); }
+                "CEC_RETURN" => { let _ = input_tx.send(RendererCommand::CecReturn); }
                 "STOP" => {
                     input_shutdown.store(true, Ordering::Release);
                     let _ = input_tx.send(RendererCommand::Stop);
@@ -1096,6 +1098,8 @@ fn run(config: &Config) -> Result<(), String> {
 
 enum RendererCommand {
     DisplayPower(bool),
+    CecShow,
+    CecReturn,
     SelectPanel(String),
     SelectFullscreen(String),
     Stop,
@@ -1208,6 +1212,16 @@ fn build(
     if said {
         println!("a display arrived");
     }
+    let tv = match cec::watch_output(card.card_number(), &out.name) {
+        Ok(tv) => {
+            println!("{}: HDMI-CEC source control available", out.name);
+            Some(tv)
+        }
+        Err(error) => {
+            eprintln!("{}: HDMI-CEC unavailable: {error}", out.name);
+            None
+        }
+    };
     // A configured resolution is looked up among the modes the display
     // offers; without one it keeps whatever it is already in.
     //
@@ -1336,7 +1350,7 @@ fn build(
         watched: true,
         turns: 0,
         watch: None,
-        tv: None,
+        tv,
         cameras,
         size: (mode_w, mode_h),
         mode: Mode::Grid,
