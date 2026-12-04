@@ -213,7 +213,13 @@ impl Card {
             .write(true)
             .open(path)
             .map_err(|e| format!("open {path}: {e} (are you root, or in the video group?)"))?;
-        let card_number = path\n            .rsplit('/')\n            .next()\n            .and_then(|name| name.strip_prefix(\"card\"))\n            .and_then(|number| number.parse::<u32>().ok())\n            .ok_or_else(|| format!(\"could not determine DRM card number from {path}\"))?;\n        let card = Card(file, card_number);
+        let card_number = path
+            .rsplit('/')
+            .next()
+            .and_then(|name| name.strip_prefix("card"))
+            .and_then(|number| number.parse::<u32>().ok())
+            .ok_or_else(|| format!("could not determine DRM card number from {path}"))?;
+        let card = Card(file, card_number);
         card.set_client_capability(drm::ClientCapability::UniversalPlanes, true)
             .map_err(|e| format!("this kernel refused universal planes: {e}"))?;
         card.set_client_capability(drm::ClientCapability::Atomic, true)
