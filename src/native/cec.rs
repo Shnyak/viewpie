@@ -85,10 +85,16 @@ enum CecCommand {
 }
 
 impl Tv {
-    fn request(&self, command: impl FnOnce(mpsc::SyncSender<Result<(), String>>) -> CecCommand) -> Result<(), String> {
+    fn request(
+        &self,
+        command: impl FnOnce(mpsc::SyncSender<Result<(), String>>) -> CecCommand,
+    ) -> Result<(), String> {
         let (tx, rx) = mpsc::sync_channel(1);
-        self.command_tx.send(command(tx)).map_err(|_| "CEC listener is no longer running".to_string())?;
-        rx.recv_timeout(Duration::from_secs(3)).map_err(|_| "timed out waiting for HDMI-CEC response".to_string())?
+        self.command_tx
+            .send(command(tx))
+            .map_err(|_| "CEC listener is no longer running".to_string())?;
+        rx.recv_timeout(Duration::from_secs(3))
+            .map_err(|_| "timed out waiting for HDMI-CEC response".to_string())?
     }
 
     pub fn show(&self) -> Result<(), String> {
@@ -140,7 +146,9 @@ pub fn watch_output(card: u32, connector_name: &str) -> Result<Arc<Tv>, String> 
     let path = format!("/sys/class/drm/card{card}-{connector_name}/connector_id");
     let raw = std::fs::read_to_string(&path)
         .map_err(|e| format!("could not read DRM connector ID from {path}: {e}"))?;
-    let connector = raw.trim().parse::<u32>()
+    let connector = raw
+        .trim()
+        .parse::<u32>()
         .map_err(|e| format!("invalid DRM connector ID in {path}: {e}"))?;
     watch(card, connector, connector_name)
 }
@@ -287,7 +295,9 @@ impl Bus {
             match command {
                 CecCommand::Show(reply) => {
                     if self.ours == CEC_PHYS_ADDR_INVALID as u16 {
-                        let _ = reply.send(Err("WallVision HDMI connector has no CEC physical address".into()));
+                        let _ = reply.send(Err(
+                            "WallVision HDMI connector has no CEC physical address".into(),
+                        ));
                     } else {
                         let result = if self.claim() {
                             self.set(true, "WallVision selected by request");
@@ -313,7 +323,9 @@ impl Bus {
                                 self.claimed = false;
                                 let _ = reply.send(Ok(()));
                             } else {
-                                let _ = reply.send(Err("could not transmit the HDMI-CEC Inactive Source command".into()));
+                                let _ = reply.send(Err(
+                                "could not transmit the HDMI-CEC Inactive Source command".into(),
+                            ));
                             }
                         }
                         Some(_) => {
