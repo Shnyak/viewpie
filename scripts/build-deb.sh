@@ -50,7 +50,7 @@ for t in $targets; do
     sudo chroot "$ROOT" /usr/bin/env \
         ARCH="$t" GNU="$GNU" RUST="$RUST" \
         WALLVISION_BUILD_DATE="${WALLVISION_BUILD_DATE:-${VIEWPIE_BUILD_DATE:-unknown}}" \\
-        VIEWPIE_BUILD_DATE="${WALLVISION_BUILD_DATE}"" \
+        VIEWPIE_BUILD_DATE="${VIEWPIE_BUILD_DATE:-${WALLVISION_BUILD_DATE:-unknown}}" \
         /bin/sh -euc '
             export DEBIAN_FRONTEND=noninteractive
             dpkg --add-architecture "$ARCH"
