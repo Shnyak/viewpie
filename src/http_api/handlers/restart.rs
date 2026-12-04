@@ -41,7 +41,7 @@ pub async fn restart(headers: HeaderMap) -> Result<Json<OkResponse>, ApiError> {
     authorize(&headers)?;
     if !has_cap_sys_boot() {
         return Err(ApiError::Unavailable(
-            "Viewpie service does not have CAP_SYS_BOOT; restart is disabled".into(),
+            "WallVision service does not have CAP_SYS_BOOT; restart is disabled".into(),
         ));
     }
 
