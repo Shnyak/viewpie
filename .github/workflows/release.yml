@@ -69,7 +69,13 @@ jobs:
     if: needs.test.result == 'success'
     strategy:
       matrix:
-        arch: [armhf, arm64]
+        include:
+          - distro: bookworm
+            arch: armhf
+          - distro: bookworm
+            arch: arm64
+          - distro: trixie
+            arch: arm64
     steps:
       - uses: actions/checkout@v7
         with:
@@ -105,10 +111,10 @@ jobs:
           echo "WALLVISION_BUILD_DATE=$build_date" >> "$GITHUB_ENV"
           echo "WALLVISION_BUILD_DATE=$build_date" >> "$GITHUB_ENV"
       - name: Cross-build the package without Docker
-        run: ./scripts/build-deb.sh ${{ matrix.arch }}
+        run: ./scripts/build-deb.sh ${{ matrix.distro }} ${{ matrix.arch }}
       - uses: actions/upload-artifact@v7
         with:
-          name: deb-${{ matrix.arch }}
+          name: deb-${{ matrix.distro }}-${{ matrix.arch }}
           path: dist/*.deb
 
   publish:
