@@ -12,7 +12,7 @@ use tokio::{
 use crate::http_api::auth::authorize;
 use crate::http_api::errors::ApiError;
 
-const RELEASE_API: &str = "https://api.github.com/repos/Shnyak/viewpie/releases/latest";
+const RELEASE_API: &str = "https://api.github.com/repos/Shnyak/wallvision/releases/latest";
 const UPDATE_SOCKET: &str = "/run/viewpie-update.sock";
 
 fn package_architecture() -> &'static str {
@@ -34,7 +34,7 @@ fn package_architecture() -> &'static str {
 /// package whose checksum is published by GitHub.
 pub async fn check() -> Result<Json<Value>, ApiError> {
     let response = reqwest::Client::builder()
-        .user_agent("Viewpie-Home-Assistant-Integration")
+        .user_agent("WallVision-Home-Assistant-Integration")
         .timeout(Duration::from_secs(15))
         .build()
         .map_err(|err| ApiError::Unavailable(err.to_string()))?
@@ -67,7 +67,8 @@ pub async fn check() -> Result<Json<Value>, ApiError> {
     }
 
     let arch = package_architecture();
-    let prefix = format!("viewpie_{latest}-");
+    let prefix = format!("wallvision_{latest}-");
+    let legacy_prefix = format!("viewpie_{latest}-");
     let suffix = format!("_{arch}.deb");
     let asset = release
         .get("assets")
@@ -75,7 +76,8 @@ pub async fn check() -> Result<Json<Value>, ApiError> {
         .and_then(|assets| {
             assets.iter().find(|asset| {
                 let name = asset.get("name").and_then(Value::as_str).unwrap_or("");
-                name.starts_with(&prefix) && name.ends_with(&suffix)
+                (name.starts_with(&prefix) || name.starts_with(&legacy_prefix))
+                    && name.ends_with(&suffix)
             })
         });
     let digest_available = asset

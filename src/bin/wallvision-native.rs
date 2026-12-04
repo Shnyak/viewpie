@@ -3,7 +3,7 @@
 
 use serde::Serialize;
 use std::collections::HashMap;
-use viewpie::config::{Config, FeedConfig, PanelConfig, ViewportConfig};
+use wallvision::config::{Config, FeedConfig, PanelConfig, ViewportConfig};
 
 #[derive(Serialize)]
 struct NativeConfig<'a> {
@@ -35,9 +35,11 @@ struct NativeDisplay<'a> {
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let path = std::env::args()
         .nth(1)
-        .unwrap_or_else(|| viewpie::DEFAULT_CONFIG_PATH.to_string());
+        .unwrap_or_else(|| wallvision::DEFAULT_CONFIG_PATH.to_string());
     let cfg = Config::load(&path)?;
-    let panel_id = std::env::var("VIEWPIE_PANEL").unwrap_or_else(|_| cfg.initial_panel());
+    let panel_id = std::env::var("WALLVISION_PANEL")
+        .or_else(|_| std::env::var("VIEWPIE_PANEL"))
+        .unwrap_or_else(|_| cfg.initial_panel());
     if !cfg.panels.contains_key(&panel_id) {
         return Err(format!("panel {panel_id:?} does not exist").into());
     }
@@ -61,7 +63,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             ))
         })
         .collect::<Result<HashMap<_, _>, Box<dyn std::error::Error>>>()?;
-    let active_fullscreen = std::env::var("VIEWPIE_FULLSCREEN").ok();
+    let active_fullscreen = std::env::var("WALLVISION_FULLSCREEN")
+        .or_else(|_| std::env::var("VIEWPIE_FULLSCREEN"))
+        .ok();
 
     let native_cfg = NativeConfig {
         rotation_interval: cfg.display.rotation_interval,
@@ -78,9 +82,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     let yaml = serde_yaml::to_string(&native_cfg)?;
     eprintln!(
-        "viewpie-native: panel={panel_id:?}, fullscreen={active_fullscreen:?}; starting upstream FFmpeg/DRM renderer"
+        "wallvision-native: panel={panel_id:?}, fullscreen={active_fullscreen:?}; starting upstream FFmpeg/DRM renderer"
     );
-    viewpie::native::run_from_config_text(&yaml).map_err(anyhow::Error::msg)?;
+    wallvision::native::run_from_config_text(&yaml).map_err(anyhow::Error::msg)?;
     Ok(())
 }
 
@@ -109,7 +113,7 @@ fn square_layout(panel: &PanelConfig) -> Result<String, Box<dyn std::error::Erro
 #[cfg(test)]
 mod tests {
     use super::*;
-    use viewpie::config::ViewportConfig;
+    use wallvision::config::ViewportConfig;
 
     fn panel(layout: &str) -> PanelConfig {
         PanelConfig {

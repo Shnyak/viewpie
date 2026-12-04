@@ -18,7 +18,7 @@ permissions:
 jobs:
   test:
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
         with:
@@ -70,7 +70,7 @@ jobs:
 
   deb:
     needs: test
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     if: needs.test.result == 'success'
     strategy:
       matrix:
@@ -105,7 +105,10 @@ jobs:
             exit 1
           fi
       - name: Record source build date
-        run: echo "VIEWPIE_BUILD_DATE=$(git log -1 --format=%cI)" >> "$GITHUB_ENV"
+        run: |
+          build_date="$(git log -1 --format=%cI)"
+          echo "WALLVISION_BUILD_DATE=$build_date" >> "$GITHUB_ENV"
+          echo "VIEWPIE_BUILD_DATE=$build_date" >> "$GITHUB_ENV"
       - name: Cross-build the package without Docker
         run: ./scripts/build-deb.sh ${{ matrix.arch }}
       - uses: actions/upload-artifact@v7
@@ -116,7 +119,7 @@ jobs:
   publish:
     needs: deb
     if: needs.deb.result == 'success'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:

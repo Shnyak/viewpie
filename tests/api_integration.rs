@@ -4,7 +4,7 @@
 
 //! End-to-end integration tests for the embedded HTTP REST API.
 //!
-//! Spawns the `viewpie-headless` binary (in-memory display backend, no CEC)
+//! Spawns the `wallvision-headless` binary (in-memory display backend, no CEC)
 //! with a temporary YAML config and exercises every endpoint group against
 //! the live server using plain TCP/HTTP/1.1 requests (std only — no extra
 //! dev-dependencies). Run with:
@@ -176,20 +176,8 @@ impl Drop for Server {
 }
 
 fn bin_path() -> PathBuf {
-    // Integration tests run after `cargo build`; locate the debug binary.
-    let mut p = std::env::current_exe()
-        .unwrap()
-        .parent() // .../debug/deps
-        .and_then(|d| d.parent()) // .../debug
-        .expect("target dir")
-        .to_path_buf();
-    p.push("viewpie-headless");
-    assert!(
-        p.exists(),
-        "viewpie-headless binary not found at {} — does cargo build it?",
-        p.display()
-    );
-    p
+    // Cargo supplies the exact executable path for integration-test targets.
+    PathBuf::from(env!("CARGO_BIN_EXE_wallvision-headless"))
 }
 
 /// The single port used by the shared headless server for this test process.
@@ -245,7 +233,7 @@ fn start_server() {
             .stdout(Stdio::from(log.try_clone().unwrap()))
             .stderr(Stdio::from(log))
             .spawn()
-            .expect("spawn viewpie-headless");
+            .expect("spawn wallvision-headless");
 
         let _server = Server {
             child,

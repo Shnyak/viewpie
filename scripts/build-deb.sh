@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build Viewpie Debian packages for Raspberry Pi OS Bookworm without Docker.
+# Build WallVision Debian packages for Raspberry Pi OS Bookworm without Docker.
 # A Debian Bookworm amd64 chroot provides the target ABI; the ARM binary is
 # cross-compiled inside it, without emulation and without modifying the host.
 #
@@ -49,7 +49,8 @@ for t in $targets; do
     echo "=== cross-building $t inside Debian Bookworm chroot (no Docker) ==="
     sudo chroot "$ROOT" /usr/bin/env \
         ARCH="$t" GNU="$GNU" RUST="$RUST" \
-        VIEWPIE_BUILD_DATE="${VIEWPIE_BUILD_DATE:-unknown}" \
+        WALLVISION_BUILD_DATE="${WALLVISION_BUILD_DATE:-${VIEWPIE_BUILD_DATE:-unknown}}" \
+        VIEWPIE_BUILD_DATE="${VIEWPIE_BUILD_DATE:-${WALLVISION_BUILD_DATE:-unknown}}" \
         /bin/sh -euc '
             export DEBIAN_FRONTEND=noninteractive
             dpkg --add-architecture "$ARCH"
@@ -74,6 +75,7 @@ for t in $targets; do
             export PKG_CONFIG_LIBDIR="/usr/lib/$GNU/pkgconfig:/usr/share/pkgconfig"
             export PKG_CONFIG_SYSROOT_DIR=/
             export BINDGEN_EXTRA_CLANG_ARGS="--sysroot=/ -I/usr/include/$GNU"
+            export WALLVISION_RUST_TARGET="$RUST"
             export VIEWPIE_RUST_TARGET="$RUST"
 
             cd /src

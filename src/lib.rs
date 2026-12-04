@@ -2,7 +2,7 @@
 // Original project: https://github.com/snoack/viewpie
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! viewpie — RTSP camera wall for Raspberry Pi (fork with HTTP API).
+//! WallVision — RTSP camera wall for Raspberry Pi (fork with HTTP API).
 //!
 //! Library root exposing the modules of both the original application and
 //! this fork's additions:

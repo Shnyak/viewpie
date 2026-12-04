@@ -1,4 +1,4 @@
-# viewpie (fork with HTTP API)
+# WallVision — camera wall for Raspberry Pi
 
 > **⚠️ Это форк оригинального проекта**
 >
@@ -29,15 +29,15 @@
 
 ## Нативный видеоконвейер
 
-На ARM-сборках `viewpie` запускает отдельный `viewpie-native`, использующий FFmpeg/libav для декодирования RTSP и настоящий DRM/KMS atomic commit для вывода кадров. API управляет дочерним рендерером: при смене панели, fullscreen, паузе/возобновлении и изменении настроек рендерер перезапускается с нужной сценой. Это освобождает DRM-ресурсы при смене сцены, но может давать короткое затемнение экрана на время перезапуска.
+На ARM-сборках WallVision запускает отдельный `wallvision-native`, использующий FFmpeg/libav для декодирования RTSP и настоящий DRM/KMS atomic commit для вывода кадров. API управляет дочерним рендерером: при смене панели, fullscreen, паузе/возобновлении и изменении настроек рендерер перезапускается с нужной сценой. Это освобождает DRM-ресурсы при смене сцены, но может давать короткое затемнение экрана на время перезапуска.
 
 Для отладки рендерер можно запускать отдельно:
 
 ```bash
-cargo run --release --features native-pipeline --bin viewpie-native -- /etc/viewpie/viewpie.yaml
+cargo run --release --features native-pipeline --bin wallvision-native -- /etc/viewpie/viewpie.yaml
 ```
 
-По умолчанию используется `defaults.panel`; для выбора другой панели задайте `VIEWPIE_PANEL=<id>`. Переменная `VIEWPIE_NATIVE_RENDERER` позволяет указать путь к бинарнику, если он установлен не рядом с `viewpie`.
+По умолчанию используется `defaults.panel`; для выбора другой панели задайте `WALLVISION_PANEL=<id>` (старое имя `VIEWPIE_PANEL` также поддерживается). Переменная `WALLVISION_NATIVE_RENDERER` (the legacy `VIEWPIE_NATIVE_RENDERER` is also accepted) позволяет указать путь к бинарнику, если он установлен не рядом с `wallvision`.
 
 ## HTTP API
 
@@ -129,7 +129,10 @@ rest_command:
 sudo apt install libavformat-dev libavcodec-dev libswscale-dev \
     libavutil-dev libdrm-dev pkg-config libcec-dev
 cargo build --release --features hw
-sudo cp target/release/viewpie target/release/viewpie-native /usr/bin/
+sudo install -m 0755 target/release/wallvision /usr/bin/wallvision
+sudo install -m 0755 target/release/wallvision-native /usr/bin/wallvision-native
+sudo ln -sfn wallvision /usr/bin/viewpie
+sudo ln -sfn wallvision-native /usr/bin/viewpie-native
 ```
 
 Без аппаратного вывода (только API, для разработки):
@@ -137,21 +140,15 @@ sudo cp target/release/viewpie target/release/viewpie-native /usr/bin/
 
 ### .deb пакет (armhf)
 
+Переходный выпуск 0.3.6 пока сохраняет Debian-имя пакета `viewpie`, чтобы
+установщик предыдущей версии мог его обновить. Внутри пакета уже используются
+бинарники WallVision, а старые имена доступны как совместимые ссылки.
+
 ```bash
-./scripts/build-deb.sh        # cross-compile через Dockerfile.build
-sudo dpkg -i target/debian/viewpie_*_armhf.deb
+./scripts/build-deb.sh armhf   # cross-build в Debian Bookworm chroot, без Docker
+sudo dpkg -i dist/viewpie_*_armhf.deb
 systemctl enable --now viewpie
 ```
-
-### Docker
-
-```bash
-docker build -t viewpie .     # Dockerfile (runtime)
-docker run --network host --device /dev/dri/card0 \
-    -v /etc/viewpie:/etc/viewpie viewpie
-```
-
-Готовый `compose.yaml` включён в репозиторий.
 
 ## Тесты
 
@@ -161,7 +158,11 @@ cargo clippy --all-features -- -D warnings
 cargo fmt --all -- --check
 ```
 
-## Лицензия
+## Происхождение и лицензия
+
+WallVision — самостоятельное развитие форка [snoack/viewpie](https://github.com/snoack/viewpie). Авторство оригинального кода Sebastian Noack сохраняется; изменения проекта WallVision ведутся отдельно.
+
+
 
 GPL-3.0-or-later (унаследована от оригинала). Оригинальный код —
 Copyright (c) Sebastian Noack.

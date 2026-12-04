@@ -15,9 +15,9 @@ include /usr/share/dpkg/architecture.mk
 
 # Set when cross-compiling; empty for a native build, where cargo puts its
 # output straight in target/release.
-RUST_TARGET := $(VIEWPIE_RUST_TARGET)
-BIN := $(CURDIR)/target/$(if $(RUST_TARGET),$(RUST_TARGET)/,)release/viewpie
-NATIVE_BIN := $(CURDIR)/target/$(if $(RUST_TARGET),$(RUST_TARGET)/,)release/viewpie-native
+RUST_TARGET := $(if $(WALLVISION_RUST_TARGET),$(WALLVISION_RUST_TARGET),$(VIEWPIE_RUST_TARGET))
+BIN := $(CURDIR)/target/$(if $(RUST_TARGET),$(RUST_TARGET)/,)release/wallvision
+NATIVE_BIN := $(CURDIR)/target/$(if $(RUST_TARGET),$(RUST_TARGET)/,)release/wallvision-native
 
 %:
 	dh $@
@@ -29,7 +29,7 @@ override_dh_auto_build:
 ifeq ($(RUST_TARGET),)
 	@if [ "$(DEB_HOST_ARCH)" != "$(DEB_BUILD_ARCH)" ]; then \
 		echo "cross-building $(DEB_BUILD_ARCH) -> $(DEB_HOST_ARCH) with no" \
-		     "VIEWPIE_RUST_TARGET set; use scripts/build-deb.sh" >&2; \
+		     "WALLVISION_RUST_TARGET (or legacy VIEWPIE_RUST_TARGET) set; use scripts/build-deb.sh" >&2; \
 		exit 2; \
 	fi
 endif
@@ -37,12 +37,14 @@ endif
 
 override_dh_auto_install:
 	install -D -m 0755 $(BIN) \
-		debian/viewpie/usr/bin/viewpie
+		debian/viewpie/usr/bin/wallvision
+	ln -sf wallvision debian/viewpie/usr/bin/viewpie
 	install -D -m 0755 $(NATIVE_BIN) \
-		debian/viewpie/usr/bin/viewpie-native
-	install -D -m 0644 examples/viewpie.yaml \
+		debian/viewpie/usr/bin/wallvision-native
+	ln -sf wallvision-native debian/viewpie/usr/bin/viewpie-native
+	install -D -m 0644 examples/wallvision.yaml \
 		debian/viewpie/usr/share/viewpie/viewpie.yaml
-	install -D -m 0644 debian/viewpie-update-helper.py \
+	install -D -m 0644 debian/wallvision-update-helper.py \
 		debian/viewpie/usr/lib/viewpie/update-helper.py
 	install -D -m 0644 debian/viewpie-update.service \
 		debian/viewpie/usr/lib/systemd/system/viewpie-update.service

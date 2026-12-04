@@ -11,7 +11,7 @@ on:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
       # The tests need libav to build against, but no hardware: nothing here
@@ -44,7 +44,7 @@ jobs:
             libclang-dev clang
       - name: Validate the package installer helper
         run: |
-          python3 -m py_compile debian/viewpie-update-helper.py
+          python3 -m py_compile debian/wallvision-update-helper.py
           python3 -m unittest tests/test_update_helper.py
           sh -n debian/postinst
           sh -n debian/postrm
@@ -55,7 +55,7 @@ jobs:
       - name: Run native-pipeline unit tests serially
         run: cargo test --locked --features native-pipeline --lib -- --test-threads=1
       - name: Compile the native FFmpeg/DRM renderer
-        run: cargo check --locked --features native-pipeline --bin viewpie-native
+        run: cargo check --locked --features native-pipeline --bin wallvision-native
       - run: cargo fmt --check
       # Not -D warnings: the generated libav bindings carry a pile of them
       # that no amount of care here would remove, and a lint that cannot be
@@ -64,7 +64,7 @@ jobs:
 
   build:
     needs: test
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     strategy:
       # Both architectures, because they disagree: every libav struct offset
       # differs between them, and a 32-bit build has caught mistakes a 64-bit

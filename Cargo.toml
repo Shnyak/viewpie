@@ -1,26 +1,24 @@
 [package]
-name = "viewpie"
-version = "0.3.5"
+name = "wallvision"
+version = "0.3.6"
 edition = "2021"
-description = "Fork of snoack/viewpie with HTTP REST API, panels and dynamic configuration (AI-generated modifications)"
+description = "WallVision camera wall, based on snoack/viewpie, with HTTP REST API, panels and dynamic configuration"
 license = "GPL-3.0-or-later"
-repository = "https://github.com/Shnyak/viewpie"
-default-run = "viewpie"
+repository = "https://github.com/Shnyak/wallvision"
+default-run = "wallvision"
 
 [[bin]]
-name = "viewpie"
+name = "wallvision"
 path = "src/main.rs"
 
-# Headless test binary: same application logic, but without KMS/DRM and
-# FFmpeg hardware decoding. Used by the integration tests in tests/.
 [[bin]]
-name = "viewpie-native"
-path = "src/bin/viewpie-native.rs"
+name = "wallvision-native"
+path = "src/bin/wallvision-native.rs"
 required-features = ["native-pipeline"]
 
 [[bin]]
-name = "viewpie-headless"
-path = "src/bin/headless.rs"
+name = "wallvision-headless"
+path = "src/bin/wallvision-headless.rs"
 
 [dependencies]
 anyhow = "1"
@@ -44,17 +42,12 @@ rustix = { version = "1", features = ["event"], optional = true }
 libc = "0.2"
 fontdue = { version = "0.9.4", default-features = false, features = ["std"], optional = true }
 
-# The native FFmpeg/libav + DRM/KMS pipeline is enabled for ARM release builds
-# with `--features hw`. The optional feature keeps default desktop/headless
-# builds independent of FFmpeg headers and native DRM bindings. The API-side
-# CEC bridge talks to /dev/cec0 directly and does not need libcec-rs.
 [features]
 default = []
 hw = ["dep:drm", "native-pipeline"]
 native-pipeline = ["dep:drm", "dep:yaml-rust2", "dep:rustix", "dep:fontdue"]
 
 [dependencies.drm]
-# Версия drm 0.15 соответствует используемому API.
 version = "0.15"
 optional = true
 

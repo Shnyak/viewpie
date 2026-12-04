@@ -15,27 +15,28 @@ use anyhow::Context;
 use tracing::{error, info};
 use tracing_subscriber::EnvFilter;
 
-use viewpie::config::Config;
-use viewpie::http_api;
-use viewpie::kms::{DisplayBackend, HeadlessBackend};
-use viewpie::native_controller::NativeRendererController;
-use viewpie::wall::Resolution;
-use viewpie::{cec, DEFAULT_API_BIND, DEFAULT_CONFIG_PATH};
+use wallvision::config::Config;
+use wallvision::http_api;
+use wallvision::kms::{DisplayBackend, HeadlessBackend};
+use wallvision::native_controller::NativeRendererController;
+use wallvision::wall::Resolution;
+use wallvision::{cec, DEFAULT_API_BIND, DEFAULT_CONFIG_PATH};
 
 fn main() -> anyhow::Result<()> {
-    let filter =
-        EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info,viewpie=debug"));
+    let filter = EnvFilter::try_from_default_env()
+        .unwrap_or_else(|_| EnvFilter::new("info,wallvision=debug"));
     tracing_subscriber::fmt().with_env_filter(filter).init();
 
     let config_path = std::env::args()
         .nth(1)
         .unwrap_or_else(|| DEFAULT_CONFIG_PATH.to_string());
-    let bind: SocketAddr = std::env::var("VIEWPIE_API_BIND")
+    let bind: SocketAddr = std::env::var("WALLVISION_API_BIND")
+        .or_else(|_| std::env::var("VIEWPIE_API_BIND"))
         .ok()
         .and_then(|v| v.parse().ok())
         .unwrap_or_else(|| DEFAULT_API_BIND.parse().unwrap());
 
-    info!(path = %config_path, %bind, "starting viewpie fork");
+    info!(path = %config_path, %bind, "starting WallVision");
 
     let cfg = Config::load(&config_path)
         .with_context(|| format!("loading configuration from {config_path}"))?;
@@ -68,11 +69,13 @@ fn main() -> anyhow::Result<()> {
     // Resolution: from env override or default HDMI 1080p; the hardware
     // backend replaces it with the detected connector mode.
     let resolution = Resolution {
-        width: std::env::var("VIEWPIE_WIDTH")
+        width: std::env::var("WALLVISION_WIDTH")
+            .or_else(|_| std::env::var("VIEWPIE_WIDTH"))
             .ok()
             .and_then(|v| v.parse().ok())
             .unwrap_or(1920),
-        height: std::env::var("VIEWPIE_HEIGHT")
+        height: std::env::var("WALLVISION_HEIGHT")
+            .or_else(|_| std::env::var("VIEWPIE_HEIGHT"))
             .ok()
             .and_then(|v| v.parse().ok())
             .unwrap_or(1080),
@@ -127,7 +130,7 @@ fn main() -> anyhow::Result<()> {
         let adapter: Arc<dyn cec::CecAdapter> = cec::default_adapter();
         cec::spawn_cec_handler(state.clone(), adapter);
 
-        info!("viewpie running — press Ctrl-C to stop");
+        info!("WallVision running — press Ctrl-C to stop");
         tokio::signal::ctrl_c()
             .await
             .context("waiting for ctrl-c")?;

@@ -160,7 +160,7 @@ impl SettingsPatch {
 /// `GET /api/status` response — full runtime snapshot.
 #[derive(Debug, Clone, Serialize)]
 pub struct StatusResponse {
-    /// Version of the Viewpie package used to build this running binary.
+    /// Version of the WallVision package used to build this running binary.
     pub software_version: &'static str,
     /// ISO 8601 timestamp of the source commit used for this build.
     pub software_build_date: String,

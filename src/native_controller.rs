@@ -24,14 +24,15 @@ pub struct NativeRendererController {
 
 impl NativeRendererController {
     pub fn new(config_path: impl Into<String>, initial_display_on: bool) -> Self {
-        let binary_path = std::env::var_os("VIEWPIE_NATIVE_RENDERER")
+        let binary_path = std::env::var_os("WALLVISION_NATIVE_RENDERER")
+            .or_else(|| std::env::var_os("VIEWPIE_NATIVE_RENDERER"))
             .map(PathBuf::from)
             .or_else(|| {
                 std::env::current_exe()
                     .ok()
-                    .and_then(|p| p.parent().map(|d| d.join("viewpie-native")))
+                    .and_then(|p| p.parent().map(|d| d.join("wallvision-native")))
             })
-            .unwrap_or_else(|| PathBuf::from("viewpie-native"));
+            .unwrap_or_else(|| PathBuf::from("wallvision-native"));
 
         let (renderer_state, _) = watch::channel(None);
         Self {
@@ -192,7 +193,16 @@ impl NativeRendererController {
         let mut command = Command::new(&self.binary_path);
         command
             .arg(&self.config_path)
+            .env("WALLVISION_PANEL", panel)
             .env("VIEWPIE_PANEL", panel)
+            .env(
+                "WALLVISION_SCREEN_ON",
+                if self.display_on.load(Ordering::Acquire) {
+                    "1"
+                } else {
+                    "0"
+                },
+            )
             .env(
                 "VIEWPIE_SCREEN_ON",
                 if self.display_on.load(Ordering::Acquire) {
@@ -206,8 +216,10 @@ impl NativeRendererController {
             .stderr(Stdio::inherit());
 
         if let Some(camera) = fullscreen {
+            command.env("WALLVISION_FULLSCREEN", camera);
             command.env("VIEWPIE_FULLSCREEN", camera);
         } else {
+            command.env_remove("WALLVISION_FULLSCREEN");
             command.env_remove("VIEWPIE_FULLSCREEN");
         }
 
@@ -260,7 +272,7 @@ impl NativeRendererController {
                 } else {
                     // Preserve the renderer's existing journal output while
                     // reserving the prefixed line for machine-readable events.
-                    tracing::info!(target: "viewpie::native", "{}", line);
+                    tracing::info!(target: "wallvision::native", "{}", line);
                 }
             }
         });
