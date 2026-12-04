@@ -2,7 +2,7 @@
 // Original project: https://github.com/snoack/viewpie
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Axum route table for the REST API and embedded Web Manager.
+//! Axum route table for the REST API.
 
 use axum::middleware;
 use axum::routing::{get, post, put};
@@ -14,8 +14,7 @@ use crate::http_api::state::AppState;
 
 pub fn router(state: AppState) -> Router {
     Router::new()
-        // Public static shell only. The Manager's data/actions still use the
-        // authenticated /api routes below.
+        // Static Manager shell is public; data/action routes remain authenticated.
         .route("/manager", get(manager::index))
         .route("/manager/", get(manager::index))
         .route("/manager/assets/app.js", get(manager::app_js))
@@ -26,9 +25,6 @@ pub fn router(state: AppState) -> Router {
         .route("/api/grid", post(control::grid))
         .route("/api/fullscreen", post(control::fullscreen))
         .route("/api/reload", post(control::reload))
-        // TV source control
-        .route("/api/tv/show", post(control::cec_show))
-        .route("/api/tv/return", post(control::cec_return))
         // Display settings
         .route(
             "/api/settings",
@@ -65,6 +61,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/update/check", get(update::check))
         .route("/api/update/status", get(update::update_status))
         .route("/api/update/install", post(update::install))
+        // Every API endpoint is private: camera metadata and snapshots are sensitive too.
         .layer(middleware::from_fn(
             crate::http_api::auth::require_api_token,
         ))
