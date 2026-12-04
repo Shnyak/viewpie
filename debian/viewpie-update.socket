@@ -1,5 +1,5 @@
 [Unit]
-Description=Viewpie update request socket
+Description=WallVision update request socket
 
 [Socket]
 ListenStream=/run/viewpie-update.sock
