@@ -13,12 +13,12 @@ path = "src/main.rs"
 
 [[bin]]
 name = "wallvision-native"
-path = "src/bin/viewpie-native.rs"
+path = "src/bin/wallvision-native.rs"
 required-features = ["native-pipeline"]
 
 [[bin]]
 name = "wallvision-headless"
-path = "src/bin/headless.rs"
+path = "src/bin/wallvision-headless.rs"
 
 [dependencies]
 anyhow = "1"
