@@ -3,6 +3,13 @@
 //! Mutating network configuration is deliberately implemented separately.
 use std::{process::Stdio, time::Duration};
 
+use serde::de::DeserializeOwned;
+use serde_json::{json, Value};
+use tokio::{
+    io::{AsyncReadExt, AsyncWriteExt},
+    net::UnixStream,
+};
+
 use axum::Json;
 use serde::{Deserialize, Serialize};
 use tokio::{process::Command, time::timeout};
@@ -12,6 +19,7 @@ use crate::http_api::errors::ApiError;
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(4);
 const SCAN_TIMEOUT: Duration = Duration::from_secs(10);
 const OUTPUT_LIMIT: usize = 64 * 1024;
+const NETWORK_BROKER_SOCKET: &str = "/run/wallvision-network.sock";
 
 #[derive(Debug, Serialize)]
 pub struct NetworkStatus {
@@ -466,4 +474,158 @@ mod tests {
             Some(("GENERAL.CONNECTION".into(), "Office: North".into()))
         );
     }
+}
+
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct IpSettingsRequest {
+    pub method: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub addresses: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gateway: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub dns: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub route_metric: Option<u32>,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct NetworkApplyRequest {
+    pub interface: String,
+    #[serde(default)]
+    pub expected_mac: String,
+    pub kind: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ssid: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub security: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub password: Option<String>,
+    pub ipv4: IpSettingsRequest,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ipv6: Option<IpSettingsRequest>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub autoconnect_priority: Option<i32>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct NetworkApplyResponse {
+    pub transaction_id: String,
+    pub token: String,
+    pub rollback_seconds: u64,
+    pub interface: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct NetworkConfirmResponse {
+    pub confirmed: bool,
+    pub interface: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct NetworkRollbackResponse {
+    pub rolled_back: bool,
+    pub interface: Option<String>,
+    pub reason: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NetworkTransactionRequest {
+    pub transaction_id: String,
+    pub token: String,
+}
+
+/// Create and activate a candidate profile. The root broker retains the old
+/// connection and starts an independent rollback timer until explicit confirm.
+pub async fn apply_profile(
+    Json(input): Json<NetworkApplyRequest>,
+) -> Result<Json<NetworkApplyResponse>, ApiError> {
+    let mut payload = serde_json::to_value(input)
+        .map_err(|error| ApiError::Internal(format!("invalid network request: {error}")))?;
+    payload
+        .as_object_mut()
+        .ok_or_else(|| ApiError::Internal("network request is not an object".into()))?
+        .insert("op".into(), Value::String("apply_profile".into()));
+    Ok(Json(broker_request(payload).await?))
+}
+
+/// Confirm the candidate only after the browser reconnects through the new path.
+pub async fn confirm_profile(
+    Json(input): Json<NetworkTransactionRequest>,
+) -> Result<Json<NetworkConfirmResponse>, ApiError> {
+    Ok(Json(
+        broker_request(json!({
+            "op": "confirm",
+            "transaction_id": input.transaction_id,
+            "token": input.token
+        }))
+        .await?,
+    ))
+}
+
+/// Explicitly cancel a pending network change and restore the previous profile.
+pub async fn rollback_profile(
+    Json(input): Json<NetworkTransactionRequest>,
+) -> Result<Json<NetworkRollbackResponse>, ApiError> {
+    Ok(Json(
+        broker_request(json!({
+            "op": "rollback",
+            "transaction_id": input.transaction_id,
+            "token": input.token
+        }))
+        .await?,
+    ))
+}
+
+async fn broker_request<T: DeserializeOwned>(request: Value) -> Result<T, ApiError> {
+    let payload = serde_json::to_vec(&request)
+        .map_err(|error| ApiError::Internal(format!("cannot encode network request: {error}")))?;
+    if payload.len() > OUTPUT_LIMIT {
+        return Err(ApiError::bad_request("network request exceeds size limit"));
+    }
+    let mut stream = tokio::time::timeout(
+        Duration::from_secs(4),
+        UnixStream::connect(NETWORK_BROKER_SOCKET),
+    )
+    .await
+    .map_err(|_| ApiError::Unavailable("network broker connection timed out".into()))?
+    .map_err(|_| ApiError::Unavailable("network broker is unavailable".into()))?;
+    tokio::time::timeout(Duration::from_secs(4), stream.write_all(&payload))
+        .await
+        .map_err(|_| ApiError::Unavailable("network broker write timed out".into()))?
+        .map_err(|_| ApiError::Unavailable("network broker write failed".into()))?;
+    tokio::time::timeout(Duration::from_secs(4), stream.shutdown())
+        .await
+        .map_err(|_| ApiError::Unavailable("network broker request shutdown timed out".into()))?
+        .map_err(|_| ApiError::Unavailable("network broker request shutdown failed".into()))?;
+
+    let mut response = Vec::new();
+    tokio::time::timeout(
+        Duration::from_secs(40),
+        stream.take((OUTPUT_LIMIT + 1) as u64).read_to_end(&mut response),
+    )
+    .await
+    .map_err(|_| ApiError::Unavailable("network broker response timed out".into()))?
+    .map_err(|_| ApiError::Unavailable("network broker response failed".into()))?;
+    if response.len() > OUTPUT_LIMIT {
+        return Err(ApiError::Unavailable("network broker response exceeds size limit".into()));
+    }
+    let mut value: Value = serde_json::from_slice(&response)
+        .map_err(|_| ApiError::Unavailable("network broker returned invalid JSON".into()))?;
+    let object = value
+        .as_object_mut()
+        .ok_or_else(|| ApiError::Unavailable("network broker returned an invalid response".into()))?;
+    if object.remove("ok").and_then(|ok| ok.as_bool()) != Some(true) {
+        let message = object
+            .remove("error")
+            .and_then(|error| error.as_str().map(str::to_owned))
+            .unwrap_or_else(|| "network broker rejected the operation".into());
+        return Err(ApiError::bad_request(message));
+    }
+    serde_json::from_value(value)
+        .map_err(|_| ApiError::Unavailable("network broker response schema mismatch".into()))
 }
