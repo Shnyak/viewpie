@@ -158,7 +158,7 @@ cargo fmt --all -- --check
 
 ## Происхождение и лицензия
 
-WallVision — самостоятельное развитие форка [snoack/viewpie](https://github.com/snoack/viewpie). Авторство оригинального кода Sebastian Noack сохраняется; изменения проекта WallVision ведутся отдельно.
+WallVision — самостоятельный продукт с чистой системной идентичностью. В проекте сохраняются исходные авторские уведомления и лицензия GPL-3.0-or-later; новые компоненты и дальнейшая разработка ведутся под именем WallVision.
 
 
 
@@ -182,4 +182,10 @@ The Manager now supports camera add/edit/delete/test, masks RTSP user-info in AP
 
 Only the static Manager shell and login/status endpoints are public. API actions require a valid session or the installation Bearer token. The API uses ordinary HTTP on the default port 8080; keep it on a trusted LAN or put it behind a properly configured TLS reverse proxy. The camera URLs in the existing YAML configuration are still stored as plaintext in a mode-0600 file; encrypted credential-vault migration is not yet complete.
 
-The camera discovery page now sends a bounded WS-Discovery multicast probe and lists ONVIF XAddrs, types and scopes. An optional IPv4 CIDR filters returned devices; this is discovery only, not RTSP path guessing or NVR channel enumeration. ONVIF authenticated device/media profile queries, NVR vendor adapters and NetworkManager-backed configuration remain subsequent work. The Matter panel still reports development status; no Matter server is claimed to be running.
+The camera discovery page sends bounded ONVIF WS-Discovery through a selected adapter. If no primary subnet is entered, the adapter subnet is derived automatically; additional CIDRs filter returned addresses. This is multicast discovery, not an arbitrary unicast port scan or NVR channel enumeration.
+
+The staged NetworkManager work adds independent Ethernet/Wi-Fi configuration, open/WPA2/WPA3-SAE profiles, DHCP/static IPv4/IPv6, DNS, gateways, route metrics/static routes and saved-profile priorities. Mutations use a root-owned broker with SO_PEERCRED authorization and a 90-second confirm-or-rollback transaction. Wi-Fi secrets are stored only in root-owned NetworkManager keyfiles.
+
+Optional camera port forwarding is explicit and off by default. It uses a dedicated nftables table, requires a source CIDR and selected ingress/egress interfaces, and tracks/restores the IPv4 forwarding sysctl. It is inbound DNAT, not inter-interface routing and not WallVision's own RTSP playback. Install nftables only if this optional feature is needed.
+
+These network changes are staged but have not yet passed CI or hardware acceptance. No Raspberry Pi or live network has been modified. The Matter panel still reports development status; no Matter server is claimed to be running.

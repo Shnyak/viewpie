@@ -14,10 +14,11 @@
 ## Текущий статус (проверено 2026-12-05)
 - Основной репозиторий: [Shnyak/wallvision](https://github.com/Shnyak/wallvision), ветка `feature/web-manager-matter`.
 - Основной PR: [#68](https://github.com/Shnyak/wallvision/pull/68), открыт, Draft, не слит.
-- Текущий branch HEAD до следующего пакетного обновления: `b23df6725d856090d92dbcaa78735d8667cdc98f`.
+- Текущий branch HEAD: `b23df6725d856090d92dbcaa78735d8667cdc98f` (ветка пока не обновлялась).
+- Staged batch HEAD: `e7682ce02477af6e8a1be47847f0942d660a12c3`, построен поверх спецификации `37f591dcb61a173ef983a1d14704ed8d976b6cd8`; commits ещё не опубликованы в ветку.
 - CI последнего подтверждённого состояния: [run 47520483545](https://github.com/Shnyak/wallvision/actions/runs/47520483545) — SUCCESS (Rust tests, native pipeline, FFmpeg/DRM renderer, fmt, clippy; Bookworm armhf/arm64 и Trixie arm64 package jobs).
 - Спецификация сетевого менеджера подготовлена отдельным commit `37f591dcb61a173ef983a1d14704ed8d976b6cd8`; branch ref пока не перемещён.
-- Переименование на clean-install identity `wallvision` и сетевой блок готовятся единым пакетом; новые изменения ещё не опубликованы в ветке и не прошли CI.
+- Переименование clean-install identity `wallvision` и реализация сетевого блока подготовлены в staged batch; branch ref не перемещён, CI не запускался.
 - Monitor: [PR #9](https://github.com/Shnyak/wallvision-monitor/pull/9), Draft, не слит; HEAD `29162cabae7c544be6028db41e100ac906f549f3`; [CI run 47500200080](https://github.com/Shnyak/wallvision-monitor/actions/runs/47500200080) — SUCCESS.
 - HDMI-CEC: WallVision [PR #63](https://github.com/Shnyak/wallvision/pull/63), Draft; HA integration [PR #48](https://github.com/Shnyak/wallvision-home-assistant-integration/pull/48), Draft. Аппаратная проверка не проводилась.
 - Последний опубликованный WallVision release: [v0.3.6](https://github.com/Shnyak/wallvision/releases/tag/v0.3.6). v0.3.7 и Monitor release не опубликованы.
@@ -28,7 +29,7 @@
 - [x] Базовый Web Manager встроен в существующий Axum HTTP server; базовые camera/panel workflows и grid assignment editor присутствуют в PR #68.
 - [x] ONVIF WS-Discovery / GetDeviceInformation, Media profiles и RTSP URI extraction добавлены; Digest/Basic challenge handling реализован. Реальные камеры и NVR пока не проверены.
 - [x] Начальная browser auth: master-password setup/login с PBKDF2-HMAC-SHA256 verifier, 12h HttpOnly/SameSite cookies, login rate limit и same-origin checks. Это не завершённая безопасность: Argon2id/аудит, CSRF/recovery и encrypted credential vault остаются отдельной работой.
-- [x] Read-only NetworkManager inventory для всех обнаруженных устройств, включая USB/виртуальные адаптеры, и Wi-Fi scan на выбранном интерфейсе добавлены. Изменение сетевых профилей и безопасные write operations ещё не реализованы.
+- [x] Read-only NetworkManager inventory для всех обнаруженных устройств, включая USB/виртуальные адаптеры, и Wi-Fi scan на выбранном интерфейсе добавлены. Это проверено прежним CI; аппаратная проверка не проводилась.
 - [x] Matter Core adapter и controller-agnostic architecture/docs добавлены. Это не Matter protocol runtime: commissioning, clusters, mDNS, fabrics и Multi-Admin отсутствуют.
 - [x] Monitor installer имеет preflight/backup/rollback/uninstall groundwork; shell/installer CI прошёл. Это не production-ready installer и не hardware validation.
 - [x] HDMI-CEC source-control API и HA service groundwork находятся в отдельных Draft PR #63 и #48; аппаратное поведение не проверено.
@@ -42,44 +43,36 @@
 
 ### Web Manager
 Связанные задачи: [#70 ONVIF](https://github.com/Shnyak/wallvision/issues/70), [#72 редакторы](https://github.com/Shnyak/wallvision/issues/72), [#73 безопасность](https://github.com/Shnyak/wallvision/issues/73).
-- [x] DONE — базовый grid editor: назначение камер в ячейки, добавление строк/столбцов и сохранение через API присутствуют в PR #68.\n- [ ] TODO — довести редактор до полного acceptance: reorder, полная валидация ссылок/слотов, квадратный 16×16 preview, touch/keyboard UX и end-to-end тесты.
+- [x] DONE — базовый grid editor: назначение камер в ячейки, добавление строк/столбцов и сохранение через API присутствуют в PR #68.- [ ] TODO — довести редактор до полного acceptance: reorder, полная валидация ссылок/слотов, квадратный 16×16 preview, touch/keyboard UX и end-to-end тесты.
 - [ ] TODO — проверить ONVIF discovery, Digest auth, получение профилей и RTSP URI на реальных камерах разных производителей.
 - [ ] TODO — реализовать перечисление каналов NVR, включая нужные vendor-specific адаптеры.
 - [ ] TODO — проверить ограничения WS-Security UsernameToken и нестандартной ONVIF-аутентификации.
-- [x] DONE — начальный password bootstrap/login, PBKDF2-HMAC-SHA256 verifier, 12h HttpOnly/SameSite session cookies, login rate limit и same-origin checks присутствуют в PR #68.\n- [ ] TODO — усилить до production: оценить KDF (Argon2id), CSRF/revocation/logout, recovery/reset, security audit и тесты.
+- [x] DONE — начальный password bootstrap/login, PBKDF2-HMAC-SHA256 verifier, 12h HttpOnly/SameSite session cookies, login rate limit и same-origin checks присутствуют в PR #68.- [ ] TODO — усилить до production: оценить KDF (Argon2id), CSRF/revocation/logout, recovery/reset, security audit и тесты.
 - [ ] TODO — перенести RTSP credentials из plaintext YAML в защищённое хранилище; миграция, backup, rollback, права и redaction.
 - [ ] TODO — завершить системную страницу: диагностика, версии, логи без секретов, обновления и безопасный перезапуск.
 - [ ] TODO — проверить мобильный и desktop интерфейс в браузерах.
 
 ### Clean-install identity — только WallVision
-- [ ] IN PROGRESS — убрать старые имена пользователя/группы, unit/socket aliases, package Provides/Breaks/Replaces, старые env fallback, пути конфигурации и migration helper.
-- [ ] TODO — проверить все файлы, тесты, scripts, docs и CI на отсутствие операционного наследия старого имени.
+- [ ] IN PROGRESS — в staged batch выполнено полное переименование установочной идентичности: package, системные user/group, service/socket units, конфигурационные пути, env names, API и updater; убраны aliases, compatibility fallbacks, migration helper и устаревшие bootstrap/build scripts.
+- [ ] IN PROGRESS — добавлены проверки пакета на чистую идентичность; требуется полный поиск по репозиторию, CI и ревизия итогового .deb.
 - [ ] TODO — проверить чистую установку на Raspberry Pi OS Trixie ARM64; миграция старой системы не предусмотрена.
 
 ### Сеть — встроенные и USB адаптеры
 Связанная задача: [#71 NetworkManager](https://github.com/Shnyak/wallvision/issues/71).
 - [x] DONE — read-only inventory перечисляет все NetworkManager устройства, включая дополнительные USB/виртуальные Ethernet и Wi-Fi; показывает MAC, driver, IPv4/IPv6, gateway и SSID активного Wi-Fi; сканирование привязано к явно выбранному Wi-Fi интерфейсу. Добавлены unit-тесты проверки имени интерфейса и точного выбора Wi-Fi адаптера. Проверено CI на commit `fcd93663`: Rust tests, native pipeline, FFmpeg/DRM renderer, fmt, clippy и все три package targets прошли в runs [47511709179](https://github.com/Shnyak/wallvision/actions/runs/47511709179) и [47511713907](https://github.com/Shnyak/wallvision/actions/runs/47511713907). Hardware validation не проводилась; сетевые профили не менялись.
-- [ ] TODO — показывать для каждого адаптера стабильную идентификацию: имя интерфейса, MAC, тип/драйвер, link state, активное подключение, IPv4/IPv6, шлюз; для Wi-Fi — SSID, сигнал и безопасность.
-- [ ] TODO — независимо настраивать каждый адаптер; операции должны быть привязаны к выбранному интерфейсу, а не к порядку обнаружения.
-- [ ] TODO — сканировать Wi-Fi на выбранном адаптере, подключать и хранить несколько сетей с приоритетами.
-- [ ] TODO — DHCP и статический IP для каждого интерфейса.
-- [ ] TODO — отображать маршруты, default gateway и route metrics при нескольких активных подключениях.
-- [ ] TODO — сканировать камеры по выбранному интерфейсу/подсети; поддержать дополнительные CIDR и несколько подсетей.
-- [ ] TODO — создать узкий root-owned network broker: фиксированные операции, typed input, peer UID validation для пользователя `wallvision`, без shell и секретов в логах.
-- [ ] TODO — реализовать транзакцию сетевого изменения с таймером rollback; подтверждать новую связь из Web Manager до commit.
-- [ ] TODO — сохранить Ethernet recovery; не использовать непроверенный /usr/local/sbin/regmon02-wifi-connect и не выдавать Web Manager широкие sudo/polkit права.
-- [ ] TODO — аппаратно проверить несколько USB адаптеров одновременно: scan/connect/reconnect, DHCP/static, route metrics, неверный пароль, rollback и восстановление доступа.
+- [ ] IN PROGRESS — в staged batch реализованы независимые настройки всех обнаруженных Ethernet/Wi-Fi адаптеров, Wi-Fi open/WPA2/WPA3 SAE, сохранение нескольких профилей и приоритеты автоподключения; профили WallVision можно безопасно удалять только если они не активны.
+- [ ] IN PROGRESS — добавлены DHCP/static IPv4/IPv6, DNS, gateway, default-route metrics и статические маршруты; inventory показывает IPv4/IPv6 route table per interface.
+- [ ] IN PROGRESS — ONVIF WS-Discovery привязан к выбранному адаптеру; его подсеть определяется автоматически, дополнительные CIDR проверяются и объединяются с фильтром ответов. Это фильтрация multicast discovery results, не unicast port scan.
+- [ ] IN PROGRESS — root-owned Network Broker реализован в staged batch: strict bounded JSON, operation/field allowlist, SO_PEERCRED с точной проверкой UID `wallvision`, без shell, с mode-0600 NetworkManager keyfile и без секретов в argv/logs.
+- [ ] IN PROGRESS — реализована 90-секундная транзакция: candidate profile, одноразовый токен (хранится только hash), подтверждение из Web Manager и автоматический rollback при таймауте/ошибке.
+- [ ] TODO — проверить сценарии восстановления Ethernet и работу с несколькими USB адаптерами на RegMon02; аппаратная проверка ещё не проводилась.
 
 ### Проброс камер / NAT / firewall
-- [ ] TODO — добавить отдельный подраздел «Проброс камер» в сетевые настройки.
-- [ ] TODO — включение/выключение только явно; по умолчанию выключено. Обнаружение/добавление камеры не включает проброс автоматически.
-- [ ] TODO — выбор камеры, входного/целевого интерфейсов, протокола и портов; валидация диапазонов и конфликтов.
-- [ ] TODO — отдельно показывать NAT port forwarding, маршрутизацию между интерфейсами и собственное RTSP-воспроизведение WallVision.
-- [ ] TODO — применять firewall/NAT только через узкий privileged broker; не раскрывать credentials и RTSP URL с userinfo.
-- [ ] TODO — таймер rollback, подтверждение применения и безопасное удаление правил.
-- [ ] TODO — проверить отсутствие случайного открытия камер в интернет и побочных изменений других интерфейсов.
-- [ ] TODO — документировать ограничения NAT, hairpin NAT, IPv4/IPv6, CGNAT и внешнего маршрутизатора.
-- [ ] TODO — аппаратно проверить включение/выключение, привязку интерфейсов, конфликты портов и rollback.
+- [ ] IN PROGRESS — staged batch добавляет отдельный UI/API для входящего DNAT, явно выключенный по умолчанию. Для каждого правила обязательны входной/целевой интерфейсы, MAC, TCP/UDP, порты, private IPv4 камеры и разрешённая source CIDR.
+- [ ] IN PROGRESS — nftables используется только в отдельной таблице `ip wallvision`; правила имеют индивидуальные handles/comments, чужие таблицы не flush/replace. Включение IPv4 forwarding фиксируется и откатывается, правила восстанавливаются после reboot.
+- [ ] IN PROGRESS — удаление пакета останавливает broker, откатывает pending network transactions и удаляет только принадлежащие WallVision NAT rules.
+- [ ] TODO — CI и аудит nftables command construction, внешних конфликтов портов, восстановления после reboot и удаления пакета.
+- [ ] TODO — документировать hairpin NAT, IPv4-only, CGNAT и внешний маршрутизатор; аппаратно проверить включение/выключение, интерфейсы и отсутствие непреднамеренного доступа.
 
 ### Matter Bridge — универсальный, не HA-only
 Связанная задача: [#67](https://github.com/Shnyak/wallvision/issues/67). Архитектура: [docs/MATTER_BRIDGE.md](docs/MATTER_BRIDGE.md).
@@ -126,7 +119,7 @@
 - [ ] TODO — отдельно проверить Waveshare touchscreen; headless установка не должна зависеть от дисплея.
 
 ## P2 — релиз и поддержка
-- [x] DONE — CI package matrix Bookworm armhf/arm64 и Trixie arm64 проходит для WallVision HEAD 76ef991b.\n- [ ] TODO — release workflow, публикация воспроизводимых .deb и SHA256SUMS; проверка Cargo.lock/cargo test --locked.
+- [x] DONE — CI package matrix Bookworm armhf/arm64 и Trixie arm64 проходит для WallVision HEAD 76ef991b.- [ ] TODO — release workflow, публикация воспроизводимых .deb и SHA256SUMS; проверка Cargo.lock/cargo test --locked.
 - [ ] TODO — проверить Cargo.lock и cargo test --locked в release workflow.
 - [ ] TODO — release notes, install/upgrade/rollback guide и checksums.
 - [ ] TODO — обновить документацию API, Web Manager, сети, Matter, HA и CEC.
@@ -142,7 +135,7 @@
 
 2026-12-05T11:11:59Z — IN PROGRESS — добавлены unit-тесты валидации имени сетевого интерфейса и выбора точного Wi-Fi адаптера; TODO синхронизирован с USB inventory — [commit aefa8aa8](https://github.com/Shnyak/wallvision/commit/aefa8aa831f63b303ccd3d90f53de32f25ab7b1b), последующая коррекция UTC/CI статуса — [commit 2e7e0c02](https://github.com/Shnyak/wallvision/commit/2e7e0c02103416842d3d99d4817c5f1007c0c55b) — CI новых commits отменён последующими push; fixture correction ниже.
 
-2026-12-05T11:12:35Z — IN PROGRESS — исправлен тестовый fixture: literal `\\n` заменён на реальные переводы строк — [commit c212b98](https://github.com/Shnyak/wallvision/commit/c212b98f79b1bcf1ef6e9cfebd9ea3720a2a748d) — CI runs 47513292225 и 47513295008 завершились FAILURE на `cargo fmt --check`; исходный код форматирования исправляется следующим commit. Hardware validation не проводилась.
+2026-12-05T11:12:35Z — IN PROGRESS — исправлен тестовый fixture: literal `\` заменён на реальные переводы строк — [commit c212b98](https://github.com/Shnyak/wallvision/commit/c212b98f79b1bcf1ef6e9cfebd9ea3720a2a748d) — CI runs 47513292225 и 47513295008 завершились FAILURE на `cargo fmt --check`; исходный код форматирования исправляется следующим commit. Hardware validation не проводилась.
 
 
-2026-12-05 — IN PROGRESS — начато устранение старой системной идентичности и переход на чистую установку WallVision; пакетные изменения пока staged и не включены в branch. CI для этих изменений ещё не запускался.
+2026-12-05T13:29:56Z — IN PROGRESS — подготовлен staged batch clean-install identity и сетевого блока: root broker, Wi-Fi profiles/priorities (WPA2/WPA3), DHCP/static IPv4/IPv6, routes/metrics, per-interface ONVIF discovery, 90s rollback, opt-in DNAT и uninstall cleanup — [staged commit e7682ce](https://github.com/Shnyak/wallvision/commit/e7682ce02477af6e8a1be47847f0942d660a12c3) — code/tests prepared, но commit chain не опубликован в branch, CI и hardware validation не запускались.

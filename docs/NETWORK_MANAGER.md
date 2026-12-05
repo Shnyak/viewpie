@@ -1,128 +1,112 @@
-# Network Manager — implementation and safety design
+# Network Manager — implementation and safety
 
-This document defines the implementation boundary for issue #71. The existing
-`/api/network` and `/api/network/wifi/scan` endpoints remain read-only until
-the complete mutation path and its rollback tests are available.
+This document describes the staged implementation for issue #71. The
+implementation is prepared in an unpublished batch based on the
+feature/web-manager-matter branch. CI and hardware validation are still
+pending; do not treat these features as verified on a Raspberry Pi.
 
 ## Authority and privilege boundary
 
-- NetworkManager is the only authority for Ethernet, Wi-Fi, connection
-  profiles, addresses and routes. Do not write interfaces files or invoke
-  legacy Wi-Fi scripts.
-- The WallVision HTTP process continues to run as the unprivileged
-  `wallvision` account with `NoNewPrivileges=yes`. Do not add broad sudo or
-  polkit permissions.
-- Mutations go through a separate root-owned, systemd socket-activated helper.
-  The socket is owned by `root:wallvision`, mode `0660`; the helper must also
-  verify the connecting process UID with `SO_PEERCRED` against the installed
-  `wallvision` UID. Socket filesystem permissions alone are not the authorization
-  check.
+- NetworkManager is the only authority for Ethernet, Wi-Fi, profiles,
+  addresses and routes. WallVision does not write legacy interface files or
+  invoke legacy Wi-Fi scripts.
+- The HTTP process runs as the unprivileged wallvision account with
+  NoNewPrivileges=yes.
+- Mutations use a separate root-owned, socket-activated helper. Its Unix
+  socket is root:wallvision, mode 0660; every accepted connection is
+  independently authorized with Linux SO_PEERCRED and the exact installed
+  wallvision UID.
 - The helper accepts one bounded JSON request per connection. It rejects
-  unknown operations, unknown fields, oversized input, invalid UTF-8, trailing
-  data and malformed values. Requests contain typed fields, never command
-  strings, shell fragments, arbitrary paths or arbitrary NetworkManager
-  properties.
-- Every subprocess is launched with an argument vector (never a shell), a
-  fixed executable path, a bounded timeout, bounded output and a minimal
-  environment. Secrets must not appear in argv, logs, status files or API
-  responses.
+  unknown operations/fields, malformed input, oversized requests and trailing
+  data. Only typed allowlisted operations are accepted.
+- Commands use fixed executable paths and argv arrays, never a shell. They
+  have bounded time/output. Wi-Fi secrets are written to root-owned
+  mode-0600 NetworkManager keyfiles, never argv, API status or logs.
 
-## Adapter identity
+## Adapters and connection profiles
 
-Every write request identifies both the interface name and the expected
-hardware identity (MAC when available), plus the operation's connection UUID
-when modifying a saved profile. The helper re-reads NetworkManager inventory
-immediately before applying the operation and rejects a stale or mismatched
-selection. Enumeration order is never an identity.
+All NetworkManager Ethernet and Wi-Fi devices are enumerated, including USB
+adapters. Every mutation is scoped to an explicit interface and verifies its
+current MAC address before applying. Enumeration order is never identity.
 
-Built-in, USB and virtual devices are displayed separately. Wi-Fi scan,
-connection, DHCP/static address, route and metric operations are scoped to the
-explicit adapter. Multiple saved Wi-Fi profiles and their autoconnect priority
-remain independent per adapter.
+The Web Manager supports:
+- Wi-Fi scanning on the selected adapter; open, WPA2-PSK and WPA3-SAE profiles.
+- Multiple saved WallVision profiles and per-profile autoconnect priority.
+  Only inactive profiles created by WallVision can be deleted through this UI.
+- DHCP/static IPv4 and IPv6, gateway, DNS, default route metrics and static
+  routes. Route destinations, next hops, address families and metrics are
+  validated before a profile is written.
+- Per-adapter route inventory, including default routes and metrics.
 
-## Connection profile handling
+NetworkManager retains existing known-good profiles. WallVision creates a
+candidate profile and does not edit the previous profile in place during the
+trial.
 
-NetworkManager owns all persistent profiles. The implementation must preserve
-existing known-good profiles and avoid editing them in place during an
-unconfirmed change. A candidate profile is created for the selected adapter,
-activated, and retained only after confirmation. Wi-Fi secrets are written
-only through a root-owned mode-0600 NetworkManager keyfile; they are never
-passed as command-line arguments. Keyfile parsing/escaping and profile
-generation require dedicated tests.
+## Apply, confirm and rollback
 
-DHCP/static IPv4, IPv6 method, address/prefix, gateway, DNS, route metrics and
-autoconnect priority are validated as typed values before a profile is written.
-The UI shows the effective routes and default-route metrics when multiple
-interfaces are active.
+A network change is a transaction, not a fire-and-forget command:
 
-## Apply / confirm / rollback transaction
+1. Snapshot the currently active connection and adapter identity.
+2. Create and activate a candidate profile while preserving the previous one.
+3. Start an independent systemd rollback timer (90 seconds).
+4. Return a one-time random confirmation token; only its SHA-256 hash is kept
+   in root-owned transaction state.
+5. The user reconnects to Web Manager at the new address and explicitly
+   confirms with the transaction ID and token.
+6. If the timer expires, activation fails, or the user requests rollback,
+   WallVision restores the previous connection and removes only its candidate.
 
-A remote change is never committed merely because NetworkManager accepted it.
+The browser may lose its connection when the address changes. If confirmation
+is not completed, the timer restores the previous profile. Uninstall also
+stops new broker requests and rolls back pending network transactions.
 
-1. Snapshot the currently active connection/profile identity for the selected
-   interface and write a root-owned transaction record.
-2. Create and activate the candidate profile. Keep the previous profile intact.
-3. Start a bounded systemd rollback timer (initial target: 90 seconds). The
-   timer is independent of the Web Manager process and survives its restart.
-4. Return a one-time random confirmation token to the authenticated browser.
-   Do not log or persist the token in plaintext.
-5. The browser reconnects to WallVision at the new address and explicitly
-   confirms. Confirmation is accepted only for the matching pending
-   transaction and token, then cancels rollback and marks the candidate
-   profile committed.
-6. On timeout, helper restart, failed activation, stale transaction or
-   explicit cancellation, reactivate the previous connection and remove only
-   the candidate profile/rules created by that transaction.
+## Camera discovery
 
-Ethernet recovery must remain available where physically possible. The UI
-warns that the current browser session may be interrupted and shows the
-rollback deadline. A lost browser session is not treated as confirmation.
+ONVIF WS-Discovery can bind to a selected adapter's IPv4 address. When no
+explicit subnet is supplied, the interface's current subnet is derived and
+used to filter responses. Additional CIDRs are validated and combined as an
+allow-list union with the primary subnet.
 
-## Camera discovery and port forwarding
+This remains multicast WS-Discovery; CIDRs filter returned addresses. It is
+not an arbitrary unicast port scan and does not change firewall or routing
+state.
 
-Camera discovery selects an adapter and derives its local subnet from the
-selected interface; additional CIDR ranges are explicit user input and are
-validated before scanning. Discovery does not change firewall or routing state.
+## Camera port forwarding
 
-Camera forwarding is a separate, opt-in feature and is off by default. It is
-not the same as:
-- routing between two locally connected interfaces;
-- WallVision opening an RTSP stream for its own decoder;
-- exposing an inbound camera service through NAT.
+Inbound camera forwarding is a separate, explicit opt-in feature. It is off
+by default and is distinct from:
+- routing between two local interfaces;
+- WallVision's own RTSP playback;
+- inbound NAT/DNAT to a camera.
 
-Forwarding rules are owned by a dedicated WallVision firewall table/chain.
-Never flush or rewrite unrelated firewall rules. Validate interface names,
-protocol, source/destination ports, destination address and conflicts before
-applying. Record exactly which rules and forwarding sysctls WallVision changed
-so rollback/removal affects only those resources. No rule is enabled as a side
-effect of discovering or adding a camera. IPv4/IPv6, hairpin NAT, CGNAT and
-external-router limitations must be explained in the UI.
+Each rule requires an ingress and egress interface (with expected MACs), TCP
+or UDP, external and camera ports, a private IPv4 destination, and an explicit
+source CIDR. 0.0.0.0/0 is allowed only when the user enters it deliberately.
+
+Rules are placed only in the dedicated ip wallvision nftables table. The
+helper does not flush or replace unrelated tables or rules. It tracks rule
+comments/handles and the prior net.ipv4.ip_forward value; disabling the last
+WallVision rule restores the sysctl only if WallVision changed it. A systemd
+oneshot service restores explicitly enabled rules after reboot. Package
+removal deletes only WallVision-owned rules and restores its sysctl change.
+
+The current implementation is IPv4 DNAT. Hairpin NAT, CGNAT and external
+router/firewall behavior remain deployment constraints.
 
 ## Validation gates
 
-### Automated tests
-- Adapter identity, stale-MAC and exact-interface selection.
-- SSID/keyfile escaping, password redaction and no secret in argv/log output.
-- IPv4/IPv6/CIDR/route metric and port-range validation.
-- Strict broker JSON schema, size limit, peer-UID rejection and operation
-  allowlist.
-- Candidate profile creation, activation failure and preservation of the
-  previous profile.
-- Transaction state transitions, duplicate confirmation, timeout rollback,
-  helper restart recovery and cancellation races.
-- nftables rule validation, isolated table ownership, atomic apply/removal and
-  restoration of prior forwarding sysctl state.
-- Mocked NetworkManager and firewall command integration tests.
-- Browser tests for explicit adapter selection, reconnect/confirm flow and
-  clear rollback countdown.
+### Automated tests — pending CI
+Tests have been added for strict request validation, peer UID checks, stale
+MAC rejection, keyfile escaping and secret redaction, profile priorities,
+static routes, WPA3-SAE, transaction confirmation/rollback, CIDR validation,
+nftables rule ownership and sysctl restoration. These tests have not yet been
+run in the full CI matrix.
 
-### Hardware acceptance
-On RegMon02 with multiple USB Ethernet and Wi-Fi adapters attached:
-independent scan/connect/reconnect, multiple saved networks and priorities,
-DHCP/static address, route metrics, wrong password, dropped browser session,
-timed rollback, Ethernet recovery, forwarding enable/disable, interface
-binding, port conflicts and absence of unintended exposure.
+### Hardware acceptance — not performed
+RegMon02 acceptance still needs multiple USB Ethernet/Wi-Fi adapters,
+independent scan/connect/reconnect, DHCP/static addressing, multiple saved
+networks and priorities, route metrics, wrong passwords, dropped browser
+sessions, timed rollback, Ethernet recovery and explicit NAT enable/disable.
 
-No live Raspberry Pi or network mutation is part of development CI. Hardware
-acceptance is a separate release gate and requires the user's explicit
-authorization to change the device/network.
+Development CI must not change any live Raspberry Pi or network. Hardware
+acceptance requires the user's explicit authorization.
