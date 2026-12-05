@@ -3,7 +3,8 @@
 
 use axum::{
     body::Bytes,
-    extract::{DefaultBodyLimit, Json, State},
+    extract::{Json, State},
+    http::HeaderMap,
     http::{header, HeaderValue, StatusCode},
     response::{IntoResponse, Response},
 };
@@ -12,7 +13,7 @@ use serde::Deserialize;
 
 use crate::{
     config::Config,
-    http_api::{errors::ApiError, state::AppState},
+    http_api::{auth::authorize, errors::ApiError, state::AppState},
 };
 
 #[derive(Deserialize)]
@@ -27,9 +28,11 @@ pub struct BackupRestoreRequest {
 }
 
 pub async fn export_backup(
+    headers: HeaderMap,
     State(state): State<AppState>,
     Json(input): Json<BackupPassphrase>,
 ) -> Result<Response, ApiError> {
+    authorize(&headers)?;
     if !(12..=1024).contains(&input.passphrase.len()) {
         return Err(ApiError::bad_request(
             "backup passphrase must contain 12-1024 bytes",
@@ -57,9 +60,11 @@ pub async fn export_backup(
 }
 
 pub async fn restore_backup(
+    headers: HeaderMap,
     State(state): State<AppState>,
     Json(input): Json<BackupRestoreRequest>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
+    authorize(&headers)?;
     if !(12..=1024).contains(&input.passphrase.len()) {
         return Err(ApiError::bad_request(
             "backup passphrase must contain 12-1024 bytes",
