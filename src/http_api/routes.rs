@@ -17,7 +17,10 @@ use crate::http_api::state::AppState;
 pub fn router(state: AppState) -> Router {
     Router::new()
         // Portable backups are encrypted with an independent backup passphrase.
-        .route("/api/backup/export", axum::routing::post(backup::export_backup))
+        .route(
+            "/api/backup/export",
+            axum::routing::post(backup::export_backup),
+        )
         .route(
             "/api/backup/restore",
             axum::routing::post(backup::restore_backup)
