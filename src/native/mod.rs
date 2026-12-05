@@ -1569,7 +1569,6 @@ fn run_walls(
     };
     let mut commit_gripe = Throttle::new();
     let initial_display_on = std::env::var("WALLVISION_SCREEN_ON")
-        
         .map(|value| value != "0")
         .unwrap_or(true);
     let mut display_requested_on = initial_display_on;

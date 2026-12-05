@@ -495,7 +495,6 @@ mod tests {
     }
 }
 
-
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct NetworkStaticRouteRequest {
@@ -611,7 +610,9 @@ pub async fn rollback_profile(
     ))
 }
 
-async fn broker_request<T: DeserializeOwned + Send + 'static>(request: Value) -> Result<T, ApiError> {
+async fn broker_request<T: DeserializeOwned + Send + 'static>(
+    request: Value,
+) -> Result<T, ApiError> {
     let payload = serde_json::to_vec(&request)
         .map_err(|error| ApiError::Internal(format!("cannot encode network request: {error}")))?;
     if payload.len() > OUTPUT_LIMIT {
@@ -636,19 +637,23 @@ async fn broker_request<T: DeserializeOwned + Send + 'static>(request: Value) ->
     let mut response = Vec::new();
     tokio::time::timeout(
         Duration::from_secs(40),
-        stream.take((OUTPUT_LIMIT + 1) as u64).read_to_end(&mut response),
+        stream
+            .take((OUTPUT_LIMIT + 1) as u64)
+            .read_to_end(&mut response),
     )
     .await
     .map_err(|_| ApiError::Unavailable("network broker response timed out".into()))?
     .map_err(|_| ApiError::Unavailable("network broker response failed".into()))?;
     if response.len() > OUTPUT_LIMIT {
-        return Err(ApiError::Unavailable("network broker response exceeds size limit".into()));
+        return Err(ApiError::Unavailable(
+            "network broker response exceeds size limit".into(),
+        ));
     }
     let mut value: Value = serde_json::from_slice(&response)
         .map_err(|_| ApiError::Unavailable("network broker returned invalid JSON".into()))?;
-    let object = value
-        .as_object_mut()
-        .ok_or_else(|| ApiError::Unavailable("network broker returned an invalid response".into()))?;
+    let object = value.as_object_mut().ok_or_else(|| {
+        ApiError::Unavailable("network broker returned an invalid response".into())
+    })?;
     if object.remove("ok").and_then(|ok| ok.as_bool()) != Some(true) {
         let message = object
             .remove("error")
@@ -660,24 +665,39 @@ async fn broker_request<T: DeserializeOwned + Send + 'static>(request: Value) ->
         .map_err(|_| ApiError::Unavailable("network broker response schema mismatch".into()))
 }
 
-
 async fn interface_routes(interface: &str) -> Vec<NetworkRoute> {
     if !valid_interface_name(interface) {
         return Vec::new();
     }
     let mut routes = Vec::new();
     for (family, args) in [
-        ("IPv4", vec!["-j", "route", "show", "table", "all", "dev", interface]),
-        ("IPv6", vec!["-6", "-j", "route", "show", "table", "all", "dev", interface]),
+        (
+            "IPv4",
+            vec!["-j", "route", "show", "table", "all", "dev", interface],
+        ),
+        (
+            "IPv6",
+            vec![
+                "-6", "-j", "route", "show", "table", "all", "dev", interface,
+            ],
+        ),
     ] {
         let mut command = Command::new(IP_BIN);
-        command.args(args).stdin(Stdio::null()).stdout(Stdio::piped())
-            .stderr(Stdio::null()).kill_on_drop(true);
+        command
+            .args(args)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .kill_on_drop(true);
         let output = match timeout(COMMAND_TIMEOUT, command.output()).await {
-            Ok(Ok(output)) if output.status.success() && output.stdout.len() <= OUTPUT_LIMIT => output,
+            Ok(Ok(output)) if output.status.success() && output.stdout.len() <= OUTPUT_LIMIT => {
+                output
+            }
             _ => continue,
         };
-        let Ok(value) = serde_json::from_slice::<Value>(&output.stdout) else { continue; };
+        let Ok(value) = serde_json::from_slice::<Value>(&output.stdout) else {
+            continue;
+        };
         routes.extend(parse_route_values(&value, family));
     }
     routes.truncate(128);
@@ -702,20 +722,45 @@ mod route_tests {
 }
 
 fn parse_route_values(value: &Value, family: &str) -> Vec<NetworkRoute> {
-    value.as_array().into_iter().flatten().take(128).map(|item| {
-        let destination = item.get("dst").and_then(Value::as_str).unwrap_or("default").to_owned();
-        NetworkRoute {
-            family: family.to_owned(),
-            is_default: destination == "default" || destination == "0.0.0.0/0" || destination == "::/0",
-            destination,
-            gateway: item.get("gateway").and_then(Value::as_str).map(str::to_owned),
-            metric: item.get("metric").and_then(Value::as_u64).and_then(|number| u32::try_from(number).ok()),
-            table: item.get("table").and_then(|value| value.as_str().map(str::to_owned).or_else(|| value.as_u64().map(|number| number.to_string()))),
-            protocol: item.get("protocol").and_then(Value::as_str).map(str::to_owned),
-        }
-    }).collect()
+    value
+        .as_array()
+        .into_iter()
+        .flatten()
+        .take(128)
+        .map(|item| {
+            let destination = item
+                .get("dst")
+                .and_then(Value::as_str)
+                .unwrap_or("default")
+                .to_owned();
+            NetworkRoute {
+                family: family.to_owned(),
+                is_default: destination == "default"
+                    || destination == "0.0.0.0/0"
+                    || destination == "::/0",
+                destination,
+                gateway: item
+                    .get("gateway")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned),
+                metric: item
+                    .get("metric")
+                    .and_then(Value::as_u64)
+                    .and_then(|number| u32::try_from(number).ok()),
+                table: item.get("table").and_then(|value| {
+                    value
+                        .as_str()
+                        .map(str::to_owned)
+                        .or_else(|| value.as_u64().map(|number| number.to_string()))
+                }),
+                protocol: item
+                    .get("protocol")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned),
+            }
+        })
+        .collect()
 }
-
 
 #[derive(Debug, Deserialize)]
 pub struct NetworkProfilePriorityRequest {
@@ -774,7 +819,6 @@ pub async fn delete_saved_profile(
         broker_request(json!({"op": "delete_profile", "uuid": uuid})).await?,
     ))
 }
-
 
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -837,7 +881,9 @@ pub struct NetworkForwardingDeleteResponse {
 
 /// List explicitly enabled inbound DNAT rules owned by WallVision.
 pub async fn list_forwarding() -> Result<Json<NetworkForwardingListResponse>, ApiError> {
-    Ok(Json(broker_request(json!({"op": "list_forwarding"})).await?))
+    Ok(Json(
+        broker_request(json!({"op": "list_forwarding"})).await?,
+    ))
 }
 
 /// Enable one explicit inbound port-forwarding rule. Disabled by default.
@@ -861,7 +907,6 @@ pub async fn delete_forwarding(
         broker_request(json!({"op": "delete_forwarding", "rule_id": rule_id})).await?,
     ))
 }
-
 
 /// Confirm an inbound DNAT rule after verifying reachability. Unconfirmed rules
 /// are removed automatically after the broker's 90-second deadline.

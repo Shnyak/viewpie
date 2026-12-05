@@ -30,7 +30,6 @@ fn main() -> anyhow::Result<()> {
         .nth(1)
         .unwrap_or_else(|| DEFAULT_CONFIG_PATH.to_string());
     let bind: SocketAddr = std::env::var("WALLVISION_API_BIND")
-        
         .ok()
         .and_then(|v| v.parse().ok())
         .unwrap_or_else(|| DEFAULT_API_BIND.parse().unwrap());
@@ -69,12 +68,10 @@ fn main() -> anyhow::Result<()> {
     // backend replaces it with the detected connector mode.
     let resolution = Resolution {
         width: std::env::var("WALLVISION_WIDTH")
-            
             .ok()
             .and_then(|v| v.parse().ok())
             .unwrap_or(1920),
         height: std::env::var("WALLVISION_HEIGHT")
-            
             .ok()
             .and_then(|v| v.parse().ok())
             .unwrap_or(1080),

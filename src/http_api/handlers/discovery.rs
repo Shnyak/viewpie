@@ -56,7 +56,9 @@ pub async fn discover_onvif(
         .try_acquire()
         .map_err(|_| ApiError::Unavailable("ONVIF discovery is already running".into()))?;
     if request.additional_cidrs.len() > 16 {
-        return Err(ApiError::bad_request("at most 16 additional CIDR ranges are allowed"));
+        return Err(ApiError::bad_request(
+            "at most 16 additional CIDR ranges are allowed",
+        ));
     }
     let interface = request.interface.as_deref();
     let (bind_address, derived_subnet) = if let Some(interface) = interface {
@@ -160,7 +162,9 @@ pub async fn discover_onvif(
     Ok(Json(DiscoveryResponse {
         devices,
         elapsed_ms: started.elapsed().as_millis() as u64,
-        method: interface.map(|name| format!("WS-Discovery multicast via {name}")).unwrap_or_else(|| "WS-Discovery multicast via default route".into()),
+        method: interface
+            .map(|name| format!("WS-Discovery multicast via {name}"))
+            .unwrap_or_else(|| "WS-Discovery multicast via default route".into()),
     }))
 }
 
@@ -618,14 +622,12 @@ struct Ipv4Cidr {
     prefix: u8,
 }
 
-
-
 fn valid_discovery_interface(value: &str) -> bool {
     !value.is_empty()
         && value.len() <= 15
-        && value.bytes().all(|byte| {
-            byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'.' | b':')
-        })
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'.' | b':'))
 }
 
 async fn interface_ipv4_address(interface: &str) -> Result<(Ipv4Addr, Ipv4Cidr), ApiError> {
@@ -643,12 +645,15 @@ async fn interface_ipv4_address(interface: &str) -> Result<(Ipv4Addr, Ipv4Cidr),
     .map_err(|_| ApiError::Unavailable("interface address lookup timed out".into()))?
     .map_err(|_| ApiError::Unavailable("iproute2 is unavailable".into()))?;
     if !output.status.success() || output.stdout.len() > 16 * 1024 {
-        return Err(ApiError::Unavailable("could not read selected interface addresses".into()));
+        return Err(ApiError::Unavailable(
+            "could not read selected interface addresses".into(),
+        ));
     }
     let text = std::str::from_utf8(&output.stdout)
         .map_err(|_| ApiError::Unavailable("interface address output is invalid".into()))?;
-    parse_interface_ipv4(text)
-        .ok_or_else(|| ApiError::Unavailable("selected interface has no usable IPv4 address".into()))
+    parse_interface_ipv4(text).ok_or_else(|| {
+        ApiError::Unavailable("selected interface has no usable IPv4 address".into())
+    })
 }
 
 fn parse_interface_ipv4(output: &str) -> Option<(Ipv4Addr, Ipv4Cidr)> {
@@ -740,7 +745,8 @@ fn xml_unescape(value: &str) -> String {
 mod tests {
     use super::{
         cidr_contains, extract_local_element, extract_media_xaddr, extract_profiles, parse_cidr,
-        url_host, validate_onvif_xaddr, xml_unescape, valid_discovery_interface, parse_interface_ipv4,
+        parse_interface_ipv4, url_host, valid_discovery_interface, validate_onvif_xaddr,
+        xml_unescape,
     };
 
     #[test]
@@ -801,8 +807,13 @@ mod tests {
 
     #[test]
     fn selected_interface_address_derives_its_subnet() {
-        let parsed = parse_interface_ipv4("2: wlan0 inet 192.168.10.24/24 brd 192.168.10.255 scope global wlan0");
-        assert_eq!(parsed.map(|value| value.0), Some("192.168.10.24".parse().unwrap()));
+        let parsed = parse_interface_ipv4(
+            "2: wlan0 inet 192.168.10.24/24 brd 192.168.10.255 scope global wlan0",
+        );
+        assert_eq!(
+            parsed.map(|value| value.0),
+            Some("192.168.10.24".parse().unwrap())
+        );
         assert!(parsed.is_some_and(|value| cidr_contains(value.1, "192.168.10.99")));
         assert!(!parsed.is_some_and(|value| cidr_contains(value.1, "192.168.11.99")));
     }

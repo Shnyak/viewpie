@@ -28,7 +28,6 @@ async fn main() -> anyhow::Result<()> {
         .nth(1)
         .unwrap_or_else(|| "/tmp/wallvision.headless.yaml".to_string());
     let bind: SocketAddr = std::env::var("WALLVISION_API_BIND")
-        
         .ok()
         .and_then(|v| v.parse().ok())
         .unwrap_or_else(|| "127.0.0.1:8080".parse().unwrap());

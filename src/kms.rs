@@ -97,9 +97,7 @@ pub fn probe_dpms(sysfs_root: &Path) -> bool {
 
 /// Convenience wrapper using the real sysfs root.
 pub async fn check_screen_via_kms() -> bool {
-    let root = std::env::var("WALLVISION_SYSFS_ROOT")
-        
-        .unwrap_or_else(|_| "/sys/class".into());
+    let root = std::env::var("WALLVISION_SYSFS_ROOT").unwrap_or_else(|_| "/sys/class".into());
     tokio::task::spawn_blocking(move || probe_dpms(Path::new(&root)))
         .await
         .unwrap_or(true)
