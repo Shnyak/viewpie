@@ -67,8 +67,7 @@ for t in $targets; do
     echo "=== cross-building $t inside Debian $DISTRO chroot (no Docker) ==="
     sudo chroot "$ROOT" /usr/bin/env \
         ARCH="$t" GNU="$GNU" RUST="$RUST" DISTRO="$DISTRO" \
-        WALLVISION_BUILD_DATE="${WALLVISION_BUILD_DATE:-${VIEWPIE_BUILD_DATE:-unknown}}" \
-        VIEWPIE_BUILD_DATE="${VIEWPIE_BUILD_DATE:-${WALLVISION_BUILD_DATE:-unknown}}" \
+        WALLVISION_BUILD_DATE="${WALLVISION_BUILD_DATE:-unknown}" \
         /bin/sh -euc '
             export DEBIAN_FRONTEND=noninteractive
             dpkg --add-architecture "$ARCH"
@@ -94,7 +93,6 @@ for t in $targets; do
             export PKG_CONFIG_SYSROOT_DIR=/
             export BINDGEN_EXTRA_CLANG_ARGS="--sysroot=/ -I/usr/include/$GNU"
             export WALLVISION_RUST_TARGET="$RUST"
-            export VIEWPIE_RUST_TARGET="$RUST"
 
             cd /src
             dpkg-buildpackage -us -uc -b -d -a"$ARCH"

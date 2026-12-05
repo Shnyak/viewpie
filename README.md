@@ -36,10 +36,10 @@
 Для отладки рендерер можно запускать отдельно:
 
 ```bash
-cargo run --release --features native-pipeline --bin wallvision-native -- /etc/wallvision/viewpie.yaml
+cargo run --release --features native-pipeline --bin wallvision-native -- /etc/wallvision/wallvision.yaml
 ```
 
-По умолчанию используется `defaults.panel`; для выбора другой панели задайте `WALLVISION_PANEL=<id>` (старое имя `VIEWPIE_PANEL` также поддерживается). Переменная `WALLVISION_NATIVE_RENDERER` (the legacy `VIEWPIE_NATIVE_RENDERER` is also accepted) позволяет указать путь к бинарнику, если он установлен не рядом с `wallvision`.
+По умолчанию используется `defaults.panel`; для выбора другой панели задайте `WALLVISION_PANEL=<id>` (используется единое пространство имён `WALLVISION_*`). Переменная `WALLVISION_NATIVE_RENDERER` позволяет указать путь к бинарнику, если он установлен не рядом с `wallvision`.
 
 ## HTTP API
 
@@ -55,7 +55,7 @@ cargo run --release --features native-pipeline --bin wallvision-native -- /etc/w
 | POST | `/api/resume` | Возобновить активную панель (сетка или fullscreen) |
 | POST | `/api/grid` | Выйти из fullscreen в сетку |
 | POST | `/api/fullscreen` | `{"camera":"pool","duration_seconds":60}` — переход на main-поток |
-| POST | `/api/reload` | Перечитать `/etc/wallvision/viewpie.yaml` без рестарта |
+| POST | `/api/reload` | Перечитать `/etc/wallvision/wallvision.yaml` без рестарта |
 
 ### Настройки отображения
 
@@ -95,33 +95,33 @@ cargo run --release --features native-pipeline --bin wallvision-native -- /etc/w
 Пример интеграции с Home Assistant:
 
 ```yaml
-# secrets.yaml: viewpie_authorization: "Bearer <token from /etc/wallvision/restart.env>"
+# secrets.yaml: wallvision_authorization: "Bearer <token from /etc/wallvision/restart.env>"
 rest_command:
-  viewpie_pause:
+  wallvision_pause:
     url: http://10.0.0.20:8080/api/pause
     method: POST
     headers:
-      Authorization: !secret viewpie_authorization
-  viewpie_show_outside:
+      Authorization: !secret wallvision_authorization
+  wallvision_show_outside:
     url: http://10.0.0.20:8080/api/panels/outside/activate
     method: POST
     headers:
-      Authorization: !secret viewpie_authorization
-  viewpie_fullscreen_gate:
+      Authorization: !secret wallvision_authorization
+  wallvision_fullscreen_gate:
     url: http://10.0.0.20:8080/api/fullscreen
     method: POST
     headers:
-      Authorization: !secret viewpie_authorization
+      Authorization: !secret wallvision_authorization
       content-type: application/json
     body: '{"camera": "gate", "duration_seconds": 60}'
 ```
 
 ## Конфигурация
 
-Формат YAML (см. [examples/viewpie.example.yaml](examples/viewpie.example.yaml)):
+Формат YAML (см. [examples/wallvision.example.yaml](examples/wallvision.example.yaml)):
 секции `display`, `feeds` (с опциональным `fullscreen_url`), `panels`
 (`layout` + `viewports`) и `defaults`. Стандартный путь:
-`/etc/wallvision/viewpie.yaml`.
+`/etc/wallvision/wallvision.yaml`.
 
 ## Сборка и установка
 
@@ -133,8 +133,6 @@ sudo apt install libavformat-dev libavcodec-dev libswscale-dev \
 cargo build --release --features hw
 sudo install -m 0755 target/release/wallvision /usr/bin/wallvision
 sudo install -m 0755 target/release/wallvision-native /usr/bin/wallvision-native
-sudo ln -sfn wallvision /usr/bin/viewpie
-sudo ln -sfn wallvision-native /usr/bin/viewpie-native
 ```
 
 Без аппаратного вывода (только API, для разработки):
@@ -142,11 +140,7 @@ sudo ln -sfn wallvision-native /usr/bin/viewpie-native
 
 ### .deb пакет (armhf)
 
-Начиная с 0.3.7 Debian-пакет называется `wallvision`. Обновление заменяет старый
-пакет `viewpie`, переносит конфигурацию и состояние в `/etc/wallvision` и
-`/var/lib/wallvision`, сохраняя прежние пути как совместимые символьные ссылки.
-Сервис называется `wallvision`; прежние `viewpie` и `viewpie.service` остаются
-совместимыми псевдонимами.
+Пакет, системный пользователь, группа, службы, исполняемые файлы и конфигурационные пути используют только имя `wallvision`. Установка рассчитана на чистую систему; переходные псевдонимы и миграция старой установки не входят в пакет.
 
 ```bash
 ./scripts/build-deb.sh armhf   # cross-build в Debian Bookworm chroot, без Docker

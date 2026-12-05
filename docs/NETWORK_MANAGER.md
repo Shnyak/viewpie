@@ -10,12 +10,12 @@ the complete mutation path and its rollback tests are available.
   profiles, addresses and routes. Do not write interfaces files or invoke
   legacy Wi-Fi scripts.
 - The WallVision HTTP process continues to run as the unprivileged
-  `viewpie` account with `NoNewPrivileges=yes`. Do not add broad sudo or
+  `wallvision` account with `NoNewPrivileges=yes`. Do not add broad sudo or
   polkit permissions.
 - Mutations go through a separate root-owned, systemd socket-activated helper.
-  The socket is owned by `root:viewpie`, mode `0660`; the helper must also
+  The socket is owned by `root:wallvision`, mode `0660`; the helper must also
   verify the connecting process UID with `SO_PEERCRED` against the installed
-  `viewpie` UID. Socket filesystem permissions alone are not the authorization
+  `wallvision` UID. Socket filesystem permissions alone are not the authorization
   check.
 - The helper accepts one bounded JSON request per connection. It rejects
   unknown operations, unknown fields, oversized input, invalid UTF-8, trailing

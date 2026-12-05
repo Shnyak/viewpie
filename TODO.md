@@ -11,15 +11,15 @@
 - Не использовать Docker. Не менять работающие устройства и сеть без отдельного разрешения.
 - PR #68 остаётся Draft; merge/release без явного согласования не выполнять.
 
-## Текущий статус (сверено 2026-12-05T12:28:25Z)
+## Текущий статус (проверено 2026-12-05)
 - Основной репозиторий: [Shnyak/wallvision](https://github.com/Shnyak/wallvision), ветка `feature/web-manager-matter`.
 - Основной PR: [#68](https://github.com/Shnyak/wallvision/pull/68), открыт, Draft, не слит.
-- Последний функциональный HEAD до исправления CI: [c212b98](https://github.com/Shnyak/wallvision/commit/c212b98f79b1bcf1ef6e9cfebd9ea3720a2a748d). В нём исправлен тестовый fixture с реальными переводами строк.
-- CI для `c212b98`: [run 47513292225](https://github.com/Shnyak/wallvision/actions/runs/47513292225) и [run 47513295008](https://github.com/Shnyak/wallvision/actions/runs/47513295008) — FAILURE на `cargo fmt --check`; причина — только форматирование двух assert-блоков в `network.rs`. Rust tests/build jobs после этого не завершены/пропущены, поэтому полный CI не зелёный. Следующий commit содержит форматирование и актуализацию этого статуса.
-
-
+- Текущий branch HEAD до следующего пакетного обновления: `b23df6725d856090d92dbcaa78735d8667cdc98f`.
+- CI последнего подтверждённого состояния: [run 47520483545](https://github.com/Shnyak/wallvision/actions/runs/47520483545) — SUCCESS (Rust tests, native pipeline, FFmpeg/DRM renderer, fmt, clippy; Bookworm armhf/arm64 и Trixie arm64 package jobs).
+- Спецификация сетевого менеджера подготовлена отдельным commit `37f591dcb61a173ef983a1d14704ed8d976b6cd8`; branch ref пока не перемещён.
+- Переименование на clean-install identity `wallvision` и сетевой блок готовятся единым пакетом; новые изменения ещё не опубликованы в ветке и не прошли CI.
 - Monitor: [PR #9](https://github.com/Shnyak/wallvision-monitor/pull/9), Draft, не слит; HEAD `29162cabae7c544be6028db41e100ac906f549f3`; [CI run 47500200080](https://github.com/Shnyak/wallvision-monitor/actions/runs/47500200080) — SUCCESS.
-- HDMI-CEC: [WallVision PR #63](https://github.com/Shnyak/wallvision/pull/63), Draft; HA integration [PR #48](https://github.com/Shnyak/wallvision-home-assistant-integration/pull/48), Draft. Оба не слиты и требуют аппаратной проверки.
+- HDMI-CEC: WallVision [PR #63](https://github.com/Shnyak/wallvision/pull/63), Draft; HA integration [PR #48](https://github.com/Shnyak/wallvision-home-assistant-integration/pull/48), Draft. Аппаратная проверка не проводилась.
 - Последний опубликованный WallVision release: [v0.3.6](https://github.com/Shnyak/wallvision/releases/tag/v0.3.6). v0.3.7 и Monitor release не опубликованы.
 - Проверка на RegMon02/запасном SD: не проводилась. Работающие устройства не изменялись.
 - Готовый установочный комплект: не готов.
@@ -37,7 +37,8 @@
 
 ### CI и текущая ветка
 - [x] DONE — CI для HEAD `76ef991b67feff19c1231e725056bf38110fd6e1`: Rust tests, native pipeline, FFmpeg/DRM renderer, fmt, clippy и Debian package builds Bookworm armhf, Bookworm arm64, Trixie arm64 прошли в runs 47510582992 и 47510586905.
-- [ ] IN PROGRESS — исправить `cargo fmt --check` в `network.rs`, затем добиться полного CI для актуального HEAD и проверить все package targets.
+- [x] DONE — последний подтверждённый CI run 47520483545 прошёл на branch HEAD до пакетного обновления.
+- [ ] TODO — повторить полный CI после объединённого пакета clean-install identity и сетевого блока.
 
 ### Web Manager
 Связанные задачи: [#70 ONVIF](https://github.com/Shnyak/wallvision/issues/70), [#72 редакторы](https://github.com/Shnyak/wallvision/issues/72), [#73 безопасность](https://github.com/Shnyak/wallvision/issues/73).
@@ -50,6 +51,11 @@
 - [ ] TODO — завершить системную страницу: диагностика, версии, логи без секретов, обновления и безопасный перезапуск.
 - [ ] TODO — проверить мобильный и desktop интерфейс в браузерах.
 
+### Clean-install identity — только WallVision
+- [ ] IN PROGRESS — убрать старые имена пользователя/группы, unit/socket aliases, package Provides/Breaks/Replaces, старые env fallback, пути конфигурации и migration helper.
+- [ ] TODO — проверить все файлы, тесты, scripts, docs и CI на отсутствие операционного наследия старого имени.
+- [ ] TODO — проверить чистую установку на Raspberry Pi OS Trixie ARM64; миграция старой системы не предусмотрена.
+
 ### Сеть — встроенные и USB адаптеры
 Связанная задача: [#71 NetworkManager](https://github.com/Shnyak/wallvision/issues/71).
 - [x] DONE — read-only inventory перечисляет все NetworkManager устройства, включая дополнительные USB/виртуальные Ethernet и Wi-Fi; показывает MAC, driver, IPv4/IPv6, gateway и SSID активного Wi-Fi; сканирование привязано к явно выбранному Wi-Fi интерфейсу. Добавлены unit-тесты проверки имени интерфейса и точного выбора Wi-Fi адаптера. Проверено CI на commit `fcd93663`: Rust tests, native pipeline, FFmpeg/DRM renderer, fmt, clippy и все три package targets прошли в runs [47511709179](https://github.com/Shnyak/wallvision/actions/runs/47511709179) и [47511713907](https://github.com/Shnyak/wallvision/actions/runs/47511713907). Hardware validation не проводилась; сетевые профили не менялись.
@@ -59,7 +65,7 @@
 - [ ] TODO — DHCP и статический IP для каждого интерфейса.
 - [ ] TODO — отображать маршруты, default gateway и route metrics при нескольких активных подключениях.
 - [ ] TODO — сканировать камеры по выбранному интерфейсу/подсети; поддержать дополнительные CIDR и несколько подсетей.
-- [ ] TODO — создать узкий root-owned network broker: фиксированные операции, typed input, peer UID validation, без shell и секретов в логах.
+- [ ] TODO — создать узкий root-owned network broker: фиксированные операции, typed input, peer UID validation для пользователя `wallvision`, без shell и секретов в логах.
 - [ ] TODO — реализовать транзакцию сетевого изменения с таймером rollback; подтверждать новую связь из Web Manager до commit.
 - [ ] TODO — сохранить Ethernet recovery; не использовать непроверенный /usr/local/sbin/regmon02-wifi-connect и не выдавать Web Manager широкие sudo/polkit права.
 - [ ] TODO — аппаратно проверить несколько USB адаптеров одновременно: scan/connect/reconnect, DHCP/static, route metrics, неверный пароль, rollback и восстановление доступа.
@@ -137,3 +143,6 @@
 2026-12-05T11:11:59Z — IN PROGRESS — добавлены unit-тесты валидации имени сетевого интерфейса и выбора точного Wi-Fi адаптера; TODO синхронизирован с USB inventory — [commit aefa8aa8](https://github.com/Shnyak/wallvision/commit/aefa8aa831f63b303ccd3d90f53de32f25ab7b1b), последующая коррекция UTC/CI статуса — [commit 2e7e0c02](https://github.com/Shnyak/wallvision/commit/2e7e0c02103416842d3d99d4817c5f1007c0c55b) — CI новых commits отменён последующими push; fixture correction ниже.
 
 2026-12-05T11:12:35Z — IN PROGRESS — исправлен тестовый fixture: literal `\\n` заменён на реальные переводы строк — [commit c212b98](https://github.com/Shnyak/wallvision/commit/c212b98f79b1bcf1ef6e9cfebd9ea3720a2a748d) — CI runs 47513292225 и 47513295008 завершились FAILURE на `cargo fmt --check`; исходный код форматирования исправляется следующим commit. Hardware validation не проводилась.
+
+
+2026-12-05 — IN PROGRESS — начато устранение старой системной идентичности и переход на чистую установку WallVision; пакетные изменения пока staged и не включены в branch. CI для этих изменений ещё не запускался.
