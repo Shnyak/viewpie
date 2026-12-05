@@ -789,13 +789,13 @@ def delete_forwarding(request):
     if state["rules"]:
         atomic_json(FORWARDING_STATE_PATH, state)
     else:
+        if state.get("ip_forward_changed") and state.get("ip_forward_original") in ("0", "1"):
+            if current_ip_forward() == "1":
+                set_ip_forward(state["ip_forward_original"])
         try:
             FORWARDING_STATE_PATH.unlink()
         except FileNotFoundError:
             pass
-        if state.get("ip_forward_changed") and state.get("ip_forward_original") in ("0", "1"):
-            if current_ip_forward() == "1":
-                set_ip_forward(state["ip_forward_original"])
     return {"deleted": True, "rule_id": rule_id}
 
 

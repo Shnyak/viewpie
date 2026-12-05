@@ -357,11 +357,11 @@
     return value.split(/[,\n]/).map(function (item) { return item.trim(); }).filter(Boolean);
   };
   var parseNetworkRoutes = function (value) {
-    return value.split(/[\n;]/).map(function (line) {
-      var match = line.trim().match(/^(\S+)\s+via\s+(\S+)(?:\s+metric\s+(\d+))?$/i);
-      if (!match) return null;
+    return value.split(/[\n;]/).map(function (line) { return line.trim(); }).filter(Boolean).map(function (line) {
+      var match = line.match(/^(\S+)\s+via\s+(\S+)(?:\s+metric\s+(\d+))?$/i);
+      if (!match) throw new Error("Неверный формат маршрута: " + line + ". Используйте: CIDR via GATEWAY metric N");
       return { destination: match[1], next_hop: match[2], metric: match[3] ? Number(match[3]) : 100 };
-    }).filter(Boolean);
+    });
   };
   var updateNetworkIpFields = function () {
     var v4 = $("network-ipv4-method").value === "manual";
@@ -390,9 +390,15 @@
       ipv4.gateway = $("network-ipv4-gateway").value.trim() || undefined;
       ipv4.dns = parseNetworkList($("network-ipv4-dns").value);
     }
-    if (ipv4Method !== "disabled") {
-      if ($("network-ipv4-metric").value !== "") ipv4.route_metric = Number($("network-ipv4-metric").value);
-      ipv4.routes = parseNetworkRoutes($("network-ipv4-routes").value);
+    try {
+      if (ipv4Method !== "disabled") {
+        if ($("network-ipv4-metric").value !== "") ipv4.route_metric = Number($("network-ipv4-metric").value);
+        ipv4.routes = parseNetworkRoutes($("network-ipv4-routes").value);
+      }
+      if (ipv6Method !== "ignore") ipv6.routes = parseNetworkRoutes($("network-ipv6-routes").value);
+    } catch (error) {
+      $("network-config-error").textContent = error.message || String(error);
+      return;
     }
     if (ipv6Method === "manual") {
       ipv6.addresses = parseNetworkList($("network-ipv6-addresses").value);
@@ -401,7 +407,6 @@
     }
     if (ipv6Method !== "ignore") {
       if ($("network-ipv6-metric").value !== "") ipv6.route_metric = Number($("network-ipv6-metric").value);
-      ipv6.routes = parseNetworkRoutes($("network-ipv6-routes").value);
     }
     var payload = {
       interface: $("network-config-interface").value,
