@@ -407,6 +407,7 @@
                 password: password || null
               })
             });
+            password = "";
             output.textContent = "";
             var select = document.createElement("select");
             select.className = "device-profile-select";
@@ -416,6 +417,10 @@
               option.textContent = (profile.name || "Профиль") + " (" + profile.token + ")";
               select.appendChild(option);
             });
+            var streamPassword = document.createElement("input");
+            streamPassword.type = "password";
+            streamPassword.autocomplete = "new-password";
+            streamPassword.placeholder = "Пароль для получения RTSP URI";
             var getUri = document.createElement("button");
             getUri.type = "button";
             getUri.className = "secondary";
@@ -439,14 +444,14 @@
                     xaddr: profilesButton.dataset.xaddr,
                     profile_token: select.value,
                     username: username || null,
-                    password: password || null
+                    password: streamPassword.value || null
                   })
                 });
                 uriOutput.value = stream.uri;
                 useUri.disabled = false;
               } catch (error) {
                 toast(error.message || String(error), true);
-              } finally { getUri.disabled = false; }
+              } finally { streamPassword.value = ""; getUri.disabled = false; }
             });
             useUri.addEventListener("click", function () {
               var host = result.host.replace(/[^0-9A-Za-z]+/g, "_");
@@ -461,6 +466,7 @@
               toast("RTSP URI перенесён в форму. Проверьте имя и сохраните камеру.");
             });
             output.appendChild(select);
+            output.appendChild(streamPassword);
             output.appendChild(getUri);
             output.appendChild(uriOutput);
             output.appendChild(useUri);
