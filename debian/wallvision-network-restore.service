@@ -1,7 +1,7 @@
 [Unit]
 Description=Restore explicitly configured WallVision port forwarding rules
-After=network-online.target NetworkManager.service nftables.service
-Wants=network-online.target NetworkManager.service
+After=NetworkManager.service nftables.service
+Wants=NetworkManager.service
 
 [Service]
 Type=oneshot
