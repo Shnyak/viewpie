@@ -41,11 +41,10 @@ pub async fn export_backup(
     let _config_guard = state.config_update_lock.lock().await;
     let path = state.config_path.as_str().to_string();
     let passphrase = input.passphrase;
-    let backup = tokio::task::spawn_blocking(move || {
-        Config::create_encrypted_backup(&path, &passphrase)
-    })
-    .await
-    .map_err(|error| ApiError::Internal(error.to_string()))??;
+    let backup =
+        tokio::task::spawn_blocking(move || Config::create_encrypted_backup(&path, &passphrase))
+            .await
+            .map_err(|error| ApiError::Internal(error.to_string()))??;
 
     let mut response = (StatusCode::OK, Bytes::from(backup)).into_response();
     response.headers_mut().insert(
@@ -84,6 +83,8 @@ pub async fn restore_backup(
     .await
     .map_err(|error| ApiError::Internal(error.to_string()))??;
 
-    Ok(Json(serde_json::json!({"ok": true, "restart_required": true})))
+    Ok(Json(
+        serde_json::json!({"ok": true, "restart_required": true}),
+    ))
 }
 
