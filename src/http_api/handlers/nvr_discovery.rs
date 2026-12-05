@@ -472,7 +472,7 @@ fn parse_hikvision_channels(
 
     channels
         .into_iter()
-.map(|(channel, mut entry)| NvrChannel {
+        .map(|(channel, mut entry)| NvrChannel {
             channel,
             name: entry
                 .name
