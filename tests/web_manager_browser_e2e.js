@@ -230,6 +230,7 @@ async function main() {
     );
 
     // Manual Hikvision and Dahua RTSP templates encode credentials before camera creation.
+    await page.locator(".nvr-panel details summary").click();
     await page.locator("#nvr-host").fill("192.168.50.10");
     await page.locator("#nvr-rtsp-port").fill("554");
     await page.locator("#nvr-username").fill("admin");
