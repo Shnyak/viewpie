@@ -32,6 +32,7 @@
         <button class="tab" data-tab="cameras">Камеры</button>
         <button class="tab" data-tab="discovery">Поиск камер</button>
         <button class="tab" data-tab="panels">Панели</button>
+        <button class="tab" data-tab="network">Сеть</button>
         <button class="tab" data-tab="settings">Экран</button>
         <button class="tab" data-tab="integrations">Интеграции</button>
       </nav>
@@ -104,6 +105,15 @@
           </form>
           <p id="settings-message" class="muted"></p>
         </div>
+      </section>
+
+      <section id="tab-network" class="tab-page" hidden>
+        <div class="section-heading"><div><h1>Сеть</h1><p class="muted">Состояние Ethernet и Wi-Fi через NetworkManager</p></div><div class="actions"><button id="network-refresh" class="secondary">Обновить</button><button id="wifi-scan">Найти Wi-Fi</button></div></div>
+        <p id="network-message" class="muted">Загрузка состояния сети…</p>
+        <div id="network-devices" class="list"></div>
+        <h2>Доступные Wi-Fi сети</h2>
+        <div id="wifi-networks" class="list"><p class="muted">Нажмите «Найти Wi-Fi» для сканирования.</p></div>
+        <p class="muted">Пока доступен только просмотр. Подключение, DHCP и статический IP будут добавлены после реализации безопасного механизма отката, чтобы не потерять доступ к Web Manager.</p>
       </section>
 
       <section id="tab-integrations" class="tab-page" hidden>
