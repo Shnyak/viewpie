@@ -188,17 +188,20 @@ pub async fn get_device_info(
  xmlns:tds="http://www.onvif.org/ver10/device/wsdl">
  <s:Body><tds:GetDeviceInformation/></s:Body>
 </s:Envelope>"#;
-    let mut call = client
+    let call = client
         .post(url)
         .header("Content-Type", "application/soap+xml; charset=utf-8")
         .body(envelope);
-    if let Some(username) = request.username.as_deref() {
-        call = call.basic_auth(username, request.password.as_deref());
-    }
-    let response = call.send().await.map_err(|_| {
+    let response = super::onvif_auth::send(
+        &client,
+        call,
+        request.username.as_deref(),
+        request.password.as_deref(),
+    )
+    .await
+    .map_err(|_| {
         ApiError::Unavailable(
-            "ONVIF device did not answer the information request; check credentials and endpoint"
-                .into(),
+            "ONVIF authentication failed; check credentials and device authentication mode".into(),
         )
     })?;
     if !response.status().is_success() {
@@ -427,18 +430,18 @@ async fn onvif_soap_post(
  <s:Body>{body}</s:Body>
 </s:Envelope>"#
     );
-    let mut call = client
+    let call = client
         .post(url)
         .header("Content-Type", "application/soap+xml; charset=utf-8")
         .body(envelope);
-    if let Some(username) = username {
-        call = call.basic_auth(username, password);
-    }
-    let mut response = call.send().await.map_err(|_| {
-        ApiError::Unavailable(
-            "ONVIF device did not answer the request; check credentials and endpoint".into(),
-        )
-    })?;
+    let mut response = super::onvif_auth::send(&client, call, username, password)
+        .await
+        .map_err(|_| {
+            ApiError::Unavailable(
+                "ONVIF authentication failed; check credentials and device authentication mode"
+                    .into(),
+            )
+        })?;
     if !response.status().is_success() {
         return Err(ApiError::Unavailable(format!(
             "ONVIF device returned HTTP {}",
