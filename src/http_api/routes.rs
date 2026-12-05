@@ -48,6 +48,11 @@ pub fn router(state: AppState) -> Router {
         .route("/api/network/apply", post(network::apply_profile))
         .route("/api/network/confirm", post(network::confirm_profile))
         .route("/api/network/rollback", post(network::rollback_profile))
+        .route("/api/network/profiles", get(network::saved_profiles))
+        .route(
+            "/api/network/profiles/:uuid",
+            put(network::set_profile_priority).delete(network::delete_saved_profile),
+        )
         // State control
         .route("/api/pause", post(control::pause))
         .route("/api/resume", post(control::resume))

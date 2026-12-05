@@ -10,6 +10,7 @@ use tokio::{
     net::UnixStream,
 };
 
+use axum::extract::Path;
 use axum::Json;
 use serde::{Deserialize, Serialize};
 use tokio::{process::Command, time::timeout};
@@ -699,4 +700,63 @@ fn parse_route_values(value: &Value, family: &str) -> Vec<NetworkRoute> {
             protocol: item.get("protocol").and_then(Value::as_str).map(str::to_owned),
         }
     }).collect()
+}
+
+
+#[derive(Debug, Deserialize)]
+pub struct NetworkProfilePriorityRequest {
+    pub priority: i32,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct NetworkSavedProfile {
+    pub uuid: String,
+    pub name: String,
+    pub kind: String,
+    pub interface: Option<String>,
+    pub active: bool,
+    pub autoconnect: bool,
+    pub priority: i32,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct NetworkProfilesResponse {
+    pub profiles: Vec<NetworkSavedProfile>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct NetworkProfileUpdateResponse {
+    pub updated: Option<bool>,
+    pub deleted: Option<bool>,
+    pub uuid: String,
+    pub priority: Option<i32>,
+}
+
+/// Return only connection profiles created and managed by WallVision.
+pub async fn saved_profiles() -> Result<Json<NetworkProfilesResponse>, ApiError> {
+    Ok(Json(broker_request(json!({"op": "list_profiles"})).await?))
+}
+
+/// Change autoconnect priority for one WallVision-owned profile.
+pub async fn set_profile_priority(
+    Path(uuid): Path<String>,
+    Json(input): Json<NetworkProfilePriorityRequest>,
+) -> Result<Json<NetworkProfileUpdateResponse>, ApiError> {
+    Ok(Json(
+        broker_request(json!({
+            "op": "set_profile_priority",
+            "uuid": uuid,
+            "priority": input.priority
+        }))
+        .await?,
+    ))
+}
+
+/// Delete only an inactive profile created by WallVision.
+pub async fn delete_saved_profile(
+    Path(uuid): Path<String>,
+) -> Result<Json<NetworkProfileUpdateResponse>, ApiError> {
+    Ok(Json(
+        broker_request(json!({"op": "delete_profile", "uuid": uuid})).await?,
+    ))
 }

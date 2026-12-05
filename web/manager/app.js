@@ -256,6 +256,20 @@
     var data = await api("/api/network");
     $("network-message").textContent = data.message || (data.available ? "NetworkManager доступен. Показаны все обнаруженные адаптеры." : "NetworkManager недоступен.");
     networkDevices = data.devices || [];
+    var savedProfiles = await api("/api/network/profiles").catch(function (error) {
+      $("network-saved-profiles").innerHTML = '<p class="muted">' + escapeHtml(error.message || String(error)) + '</p>';
+      return { profiles: [] };
+    });
+    $("network-saved-profiles").innerHTML = (savedProfiles.profiles || []).map(function (profile) {
+      return '<article class="list-item"><div><strong>' + escapeHtml(profile.name) + '</strong><small>' +
+        escapeHtml((profile.kind === "wifi" ? "Wi-Fi" : "Ethernet") + " · " + (profile.interface || "адаптер не указан")) +
+        (profile.active ? " · активно" : "") + (profile.autoconnect ? " · автоподключение" : " · без автоподключения") +
+        '</small></div><div class="actions"><label>Приоритет <input type="number" min="-999" max="999" value="' +
+        escapeAttr(profile.priority) + '" data-profile-priority="' + escapeAttr(profile.uuid) + '"></label>' +
+        '<button type="button" class="secondary" data-profile-save="' + escapeAttr(profile.uuid) + '">Сохранить</button>' +
+        '<button type="button" class="secondary" data-profile-delete="' + escapeAttr(profile.uuid) + '"' +
+        (profile.active ? " disabled" : "") + '>Удалить</button></div></article>';
+    }).join("") || '<p class="muted">Сохранённых подключений WallVision пока нет.</p>';
     var configurable = networkDevices.filter(function (device) {
       return (device.kind === "wifi" || device.kind === "ethernet") && device.state !== "не обнаружен";
     });
@@ -427,6 +441,23 @@
       $("network-transaction-message").textContent = error.message || String(error);
     }
   };
+  var saveNetworkProfilePriority = async function (uuid, input) {
+    try {
+      await api("/api/network/profiles/" + encodeURIComponent(uuid), {
+        method: "PUT", body: JSON.stringify({ priority: Number(input.value) })
+      });
+      toast("Приоритет автоподключения сохранён.");
+      await loadNetwork();
+    } catch (error) { toast(error.message || String(error), true); }
+  };
+  var deleteNetworkProfile = async function (uuid) {
+    if (!window.confirm("Удалить сохранённый профиль WallVision?")) return;
+    try {
+      await api("/api/network/profiles/" + encodeURIComponent(uuid), { method: "DELETE" });
+      toast("Профиль удалён.");
+      await loadNetwork();
+    } catch (error) { toast(error.message || String(error), true); }
+  };
   var copyNetworkConfirmation = async function () {
     var value = $("network-transaction-id").value.trim() + "\n" + $("network-transaction-token").value.trim();
     if (!value.trim()) return;
@@ -506,6 +537,16 @@
   $("refresh").addEventListener("click", function () { refreshAll().then(function () { toast("Данные обновлены."); }).catch(function (e) { toast(e.message, true); }); });
   $("network-refresh").addEventListener("click", function () { loadNetwork().catch(function (e) { toast(e.message, true); }); });
   $("wifi-scan").addEventListener("click", scanWifi);
+  $("network-saved-profiles").addEventListener("click", function (event) {
+    var saveButton = event.target.closest("[data-profile-save]");
+    if (saveButton) {
+      var input = $("network-saved-profiles").querySelector('[data-profile-priority="' + saveButton.dataset.profileSave + '"]');
+      if (input) saveNetworkProfilePriority(saveButton.dataset.profileSave, input);
+      return;
+    }
+    var deleteButton = event.target.closest("[data-profile-delete]");
+    if (deleteButton) deleteNetworkProfile(deleteButton.dataset.profileDelete);
+  });
   $("network-devices").addEventListener("click", function (event) {
     var button = event.target.closest("[data-network-interface]");
     if (!button) return;
