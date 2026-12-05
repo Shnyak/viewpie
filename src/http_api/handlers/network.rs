@@ -50,7 +50,15 @@ pub struct WifiNetwork {
 /// Read current Ethernet/Wi-Fi state without changing the host network.
 pub async fn status() -> Result<Json<NetworkStatus>, ApiError> {
     let output = match run_nmcli(
-        &["--terse", "--escape", "yes", "--fields", "DEVICE,TYPE,STATE,CONNECTION", "device", "status"],
+        &[
+            "--terse",
+            "--escape",
+            "yes",
+            "--fields",
+            "DEVICE,TYPE,STATE,CONNECTION",
+            "device",
+            "status",
+        ],
         COMMAND_TIMEOUT,
     )
     .await
@@ -260,7 +268,9 @@ fn split_escaped_once(value: &str, delimiter: char) -> Option<(String, String)> 
         } else if character == '\\' {
             escaped = true;
         } else if character == delimiter {
-            let left = split_escaped(&value[..index], delimiter).into_iter().next()?;
+            let left = split_escaped(&value[..index], delimiter)
+                .into_iter()
+                .next()?;
             let right = split_escaped(&value[index + character.len_utf8()..], delimiter)
                 .into_iter()
                 .next()?;
@@ -271,7 +281,9 @@ fn split_escaped_once(value: &str, delimiter: char) -> Option<(String, String)> 
 }
 
 fn nonempty(value: Option<&String>) -> Option<String> {
-    value.filter(|value| !value.is_empty() && *value != "--").cloned()
+    value
+        .filter(|value| !value.is_empty() && *value != "--")
+        .cloned()
 }
 
 #[cfg(test)]
