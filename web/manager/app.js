@@ -180,8 +180,8 @@
     });
   };
   var parsePanelGrid = function () {
-    return $("panel-layout").value.split(/\\r?\\n/).map(function (line) {
-      return line.trim().split(/\\s+/).filter(Boolean);
+    return $("panel-layout").value.split(/\r?\n/).map(function (line) {
+      return line.trim().split(/\s+/).filter(Boolean);
     }).filter(function (row) { return row.length; });
   };
   var panelSlotNames = function () {
@@ -220,7 +220,7 @@
           $("panel-layout").value = current.map(function (line) {
             while (line.length < width) line.push(".");
             return line.join(" ");
-          }).join("\\n");
+          }).join("\n");
           renderPanelPreview();
         });
         rowNode.appendChild(select);
@@ -405,7 +405,25 @@
     editingPanel = null; $("panel-form").reset(); $("panel-id").readOnly = false;
     $("panel-submit").textContent = "Сохранить панель"; $("panel-form").hidden = true;
   });
-  $("panel-layout").addEventListener("input", renderPanelPreview);\n  $("panel-viewports").addEventListener("input", renderGridEditor);\n  $("panel-grid-add-row").addEventListener("click", function () {\n    var rows = parsePanelGrid(); var width = rows.length ? Math.max.apply(null, rows.map(function (row) { return row.length; })) : 1;\n    if (rows.length >= 16) return; rows.push(Array(width).fill("."));\n    $("panel-layout").value = rows.map(function (row) { return row.join(" "); }).join("\\n"); renderPanelPreview();\n  });\n  $("panel-grid-add-column").addEventListener("click", function () {\n    var rows = parsePanelGrid(); if (!rows.length) rows = [["."]];\n    if (Math.max.apply(null, rows.map(function (row) { return row.length; })) >= 16) return;\n    var targetWidth = Math.max.apply(null, rows.map(function (row) { return row.length; }));\n    rows.forEach(function (row) { while (row.length < targetWidth) row.push("."); row.push("."); });\n    $("panel-layout").value = rows.map(function (row) { return row.join(" "); }).join("\\n"); renderPanelPreview();\n  });
+  $("panel-layout").addEventListener("input", renderPanelPreview);
+  $("panel-viewports").addEventListener("input", renderGridEditor);
+  $("panel-grid-add-row").addEventListener("click", function () {
+    var rows = parsePanelGrid();
+    var width = rows.length ? Math.max.apply(null, rows.map(function (row) { return row.length; })) : 1;
+    if (rows.length >= 16) return;
+    rows.push(Array(width).fill("."));
+    $("panel-layout").value = rows.map(function (row) { return row.join(" "); }).join("\n");
+    renderPanelPreview();
+  });
+  $("panel-grid-add-column").addEventListener("click", function () {
+    var rows = parsePanelGrid();
+    if (!rows.length) rows = [["."]];
+    var width = Math.max.apply(null, rows.map(function (row) { return row.length; }));
+    if (width >= 16) return;
+    rows.forEach(function (row) { while (row.length < width) row.push("."); row.push("."); });
+    $("panel-layout").value = rows.map(function (row) { return row.join(" "); }).join("\n");
+    renderPanelPreview();
+  });
   $("panel-form").addEventListener("submit", async function (event) {
     event.preventDefault();
     $("panel-error").textContent = "";
