@@ -31,7 +31,10 @@ pub fn router(state: AppState) -> Router {
         .route("/api/auth/logout", post(crate::http_api::auth::logout))
         // On-demand ONVIF multicast discovery (bounded, no credential guessing).
         .route("/api/discovery/onvif", post(discovery::discover_onvif))
-        .route("/api/discovery/onvif/device-info", post(discovery::get_device_info))
+        .route(
+            "/api/discovery/onvif/device-info",
+            post(discovery::get_device_info),
+        )
         // State control
         .route("/api/pause", post(control::pause))
         .route("/api/resume", post(control::resume))
