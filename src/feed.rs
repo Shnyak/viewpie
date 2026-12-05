@@ -60,7 +60,7 @@ impl DecoderHandle {
         if *stopped {
             return;
         }
-        info!(url = %self.inner.url, "stopping decoder (graceful)");
+        info!("stopping decoder (graceful)");
         // In the hardware build the FFmpeg flush + TEARDOWN happens here.
         *stopped = true;
     }
@@ -364,7 +364,6 @@ impl Clone for FeedState {
 async fn start_decoder(name: &str, url: &str) -> DecoderHandle {
     warn!(
         feed = name,
-        url,
         "RTSP decoder is not implemented in this fork; creating lifecycle-only placeholder (no video frames will be decoded)"
     );
     DecoderHandle {
