@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Public static shell for the authenticated, same-origin Web Manager.
-//! The page itself contains no credentials; API calls remain Bearer-token protected.
+//! Public static shell for the local Web Manager.
+//! Camera configuration mutations require a master-password session; ordinary viewing is password-free.
 
 use axum::http::{header, HeaderName, HeaderValue};
 use axum::response::{Html, IntoResponse, Response};

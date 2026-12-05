@@ -15,7 +15,10 @@
     if (options.body && !options.headers["Content-Type"]) options.headers["Content-Type"] = "application/json";
     options.credentials = "same-origin";
     var response = await fetch(path, options);
-    if (response.status === 401) throw new Error("Для изменения списка камер требуется мастер-пароль.");
+    if (response.status === 401) {
+      cameraSession = false;
+      throw new Error("Сессия изменения камер истекла. Повторите сохранение и введите мастер-пароль.");
+    }
     var type = response.headers.get("content-type") || "";
     var body = type.indexOf("application/json") >= 0 ? await response.json() : await response.text();
     if (!response.ok) throw new Error((body && body.error) || (body && body.message) || ("HTTP " + response.status));

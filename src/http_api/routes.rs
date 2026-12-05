@@ -107,7 +107,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/update/check", get(update::check))
         .route("/api/update/status", get(update::update_status))
         .route("/api/update/install", post(update::install))
-        // Every API endpoint is private: camera metadata and snapshots are sensitive too.
+        // Camera metadata is redacted. Only camera configuration mutations require a master-password session; the Manager is intended for a trusted private LAN.
         .layer(middleware::from_fn(
             crate::http_api::auth::require_api_token,
         ))
