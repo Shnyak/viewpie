@@ -384,10 +384,22 @@ mod tests {
     #[test]
     fn interface_name_validation_accepts_linux_network_names_and_rejects_invalid_input() {
         for name in ["eth0", "wlan0", "enx001122334455", "usb_wifi-1", "wlan0:1"] {
-            assert!(valid_interface_name(name), "expected {name:?} to be accepted");
+            assert!(
+                valid_interface_name(name),
+                "expected {name:?} to be accepted"
+            );
         }
-        for name in ["", "interface-name-too-long", "bad/name", "two names", "wifi\\n0"] {
-            assert!(!valid_interface_name(name), "expected {name:?} to be rejected");
+        for name in [
+            "",
+            "interface-name-too-long",
+            "bad/name",
+            "two names",
+            "wifi\\n0",
+        ] {
+            assert!(
+                !valid_interface_name(name),
+                "expected {name:?} to be rejected"
+            );
         }
     }
 

@@ -11,11 +11,11 @@
 - Не использовать Docker. Не менять работающие устройства и сеть без отдельного разрешения.
 - PR #68 остаётся Draft; merge/release без явного согласования не выполнять.
 
-## Текущий статус (сверено 2026-12-05T11:11:59Z)
+## Текущий статус (сверено 2026-12-05T12:28:25Z)
 - Основной репозиторий: [Shnyak/wallvision](https://github.com/Shnyak/wallvision), ветка `feature/web-manager-matter`.
 - Основной PR: [#68](https://github.com/Shnyak/wallvision/pull/68), открыт, Draft, не слит.
-- Последний функциональный HEAD: [aefa8aa8](https://github.com/Shnyak/wallvision/commit/aefa8aa831f63b303ccd3d90f53de32f25ab7b1b). PR #68 остаётся Draft и не слит.
-- CI для родительского HEAD `fcd93663`: [run 47511709179](https://github.com/Shnyak/wallvision/actions/runs/47511709179) и [run 47511713907](https://github.com/Shnyak/wallvision/actions/runs/47511713907) — SUCCESS. Для нового сетевого тестового commit `aefa8aa8` CI запущен: runs [47513173562](https://github.com/Shnyak/wallvision/actions/runs/47513173562) и [47513168725](https://github.com/Shnyak/wallvision/actions/runs/47513168725); результаты ожидаются. Последующий TODO-only commit `2e7e0c02` также ожидает CI.
+- Последний функциональный HEAD до исправления CI: [c212b98](https://github.com/Shnyak/wallvision/commit/c212b98f79b1bcf1ef6e9cfebd9ea3720a2a748d). В нём исправлен тестовый fixture с реальными переводами строк.
+- CI для `c212b98`: [run 47513292225](https://github.com/Shnyak/wallvision/actions/runs/47513292225) и [run 47513295008](https://github.com/Shnyak/wallvision/actions/runs/47513295008) — FAILURE на `cargo fmt --check`; причина — только форматирование двух assert-блоков в `network.rs`. Rust tests/build jobs после этого не завершены/пропущены, поэтому полный CI не зелёный. Следующий commit содержит форматирование и актуализацию этого статуса.
 
 
 - Monitor: [PR #9](https://github.com/Shnyak/wallvision-monitor/pull/9), Draft, не слит; HEAD `29162cabae7c544be6028db41e100ac906f549f3`; [CI run 47500200080](https://github.com/Shnyak/wallvision-monitor/actions/runs/47500200080) — SUCCESS.
@@ -37,7 +37,7 @@
 
 ### CI и текущая ветка
 - [x] DONE — CI для HEAD `76ef991b67feff19c1231e725056bf38110fd6e1`: Rust tests, native pipeline, FFmpeg/DRM renderer, fmt, clippy и Debian package builds Bookworm armhf, Bookworm arm64, Trixie arm64 прошли в runs 47510582992 и 47510586905.
-- [ ] IN PROGRESS — дождаться полного CI для нового сетевого тестового HEAD `aefa8aa8` и последующего TODO-only HEAD `2e7e0c02`; проверить все package targets.
+- [ ] IN PROGRESS — исправить `cargo fmt --check` в `network.rs`, затем добиться полного CI для актуального HEAD и проверить все package targets.
 
 ### Web Manager
 Связанные задачи: [#70 ONVIF](https://github.com/Shnyak/wallvision/issues/70), [#72 редакторы](https://github.com/Shnyak/wallvision/issues/72), [#73 безопасность](https://github.com/Shnyak/wallvision/issues/73).
@@ -134,4 +134,6 @@
 
 2026-12-05T10:50:47Z — DONE — синхронизирован верхний статус TODO с фактическим PR/CI; зафиксированы частичные реализации Web Manager, ONVIF, auth, NetworkManager, Matter и Monitor без ложного закрытия незавершённых задач — проверены GitHub PR metadata, CI job conclusions и связанные Issues. Документационный commit: [e65b0072](https://github.com/Shnyak/wallvision/commit/e65b0072c5c708fda7ee1613b180a7849d4baf83); CI для него запущен. Аппаратная проверка не проводилась.
 
-2026-12-05T11:11:59Z — IN PROGRESS — добавлены unit-тесты валидации имени сетевого интерфейса и выбора точного Wi-Fi адаптера; TODO синхронизирован с USB inventory — [commit aefa8aa8](https://github.com/Shnyak/wallvision/commit/aefa8aa831f63b303ccd3d90f53de32f25ab7b1b), последующая коррекция UTC/CI статуса — [commit 2e7e0c02](https://github.com/Shnyak/wallvision/commit/2e7e0c02103416842d3d99d4817c5f1007c0c55b) — CI новых commits ещё выполняется; тесты и все package targets для родительского commit fcd93663 прошли. Аппаратная проверка не проводилась.
+2026-12-05T11:11:59Z — IN PROGRESS — добавлены unit-тесты валидации имени сетевого интерфейса и выбора точного Wi-Fi адаптера; TODO синхронизирован с USB inventory — [commit aefa8aa8](https://github.com/Shnyak/wallvision/commit/aefa8aa831f63b303ccd3d90f53de32f25ab7b1b), последующая коррекция UTC/CI статуса — [commit 2e7e0c02](https://github.com/Shnyak/wallvision/commit/2e7e0c02103416842d3d99d4817c5f1007c0c55b) — CI новых commits отменён последующими push; fixture correction ниже.
+
+2026-12-05T11:12:35Z — IN PROGRESS — исправлен тестовый fixture: literal `\\n` заменён на реальные переводы строк — [commit c212b98](https://github.com/Shnyak/wallvision/commit/c212b98f79b1bcf1ef6e9cfebd9ea3720a2a748d) — CI runs 47513292225 и 47513295008 завершились FAILURE на `cargo fmt --check`; исходный код форматирования исправляется следующим commit. Hardware validation не проводилась.
