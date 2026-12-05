@@ -52,9 +52,17 @@
       </section>
 
       <section id="tab-panels" class="tab-page" hidden>
-        <div class="section-heading"><div><h1>Панели</h1><p class="muted">Выберите сцену видеостены</p></div></div>
+        <div class="section-heading"><div><h1>Панели</h1><p class="muted">Редактирование сетки, слотов и состава камер</p></div><button id="panel-add-toggle">Добавить панель</button></div>
+        <form id="panel-form" class="panel form-grid" hidden>
+          <label>ID панели<input id="panel-id" required pattern="[A-Za-z0-9_-]+" maxlength="48"></label>
+          <label>Название<input id="panel-name" required maxlength="80"></label>
+          <label class="wide">Сетка (слоты через пробел, точка — пустая ячейка)<textarea id="panel-layout" rows="5" spellcheck="false" placeholder="yard yard gate pool&#10;yard yard street ."></textarea></label>
+          <label class="wide">Слоты и камеры (JSON)<textarea id="panel-viewports" rows="7" spellcheck="false" placeholder='[{"slot":"yard","feeds":["yard"]},{"slot":"gate","feeds":["gate"]}]'></textarea></label>
+          <div class="wide"><div class="muted">Предпросмотр сетки</div><div id="panel-preview" class="panel-preview"></div></div>
+          <div class="actions wide"><button id="panel-submit" type="submit">Сохранить панель</button><button type="button" id="panel-cancel" class="secondary">Отмена</button></div>
+          <p id="panel-error" class="error wide"></p>
+        </form>
         <div id="panel-list" class="list"></div>
-        <p class="muted note">Редактор сетки и состава панелей будет добавлен следующим этапом. Конфигурация уже работает через единый API WallVision.</p>
       </section>
 
       <section id="tab-settings" class="tab-page" hidden>
