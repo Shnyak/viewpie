@@ -155,7 +155,7 @@ mod tests {
                 "Circle of Life",
                 "GET",
                 "/dir/index.html",
-                "f2/wE4q74E4zIJEtWaHKaf5wv/H5QzzpXusqGemxURZJ",
+                "f2/wE4q74E6zIJEtWaHKaf5wv/H5QzzpXusqGemxURZJ",
             )
             .unwrap();
         assert!(header.contains("8ca523f5e9506fed4657c9700eebdbec"));
