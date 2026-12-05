@@ -3,18 +3,26 @@
 
 //! Axum route table for the REST API.
 
+use axum::extract::DefaultBodyLimit;
 use axum::middleware;
 use axum::routing::{get, post, put};
 use axum::Router;
 
 use crate::http_api::handlers::{
-    cameras, control, discovery, network, panels, restart, settings, status, update,
+    backup, cameras, control, discovery, network, panels, restart, settings, status, update,
 };
 use crate::http_api::manager;
 use crate::http_api::state::AppState;
 
 pub fn router(state: AppState) -> Router {
     Router::new()
+        // Portable backups are encrypted with an independent backup passphrase.
+        .route("/api/backup/export", axum::routing::post(backup::export_backup))
+        .route(
+            "/api/backup/restore",
+            axum::routing::post(backup::restore_backup)
+                .layer(DefaultBodyLimit::max(24 * 1024 * 1024)),
+        )
         // Static Manager shell is public; data/action routes remain authenticated.
         .route("/manager", get(manager::index))
         .route("/manager/", get(manager::index))
