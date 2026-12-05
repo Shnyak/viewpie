@@ -25,6 +25,10 @@ NMCLI = "/usr/bin/nmcli"
 SYSTEMD_RUN = "/usr/bin/systemd-run"
 SYSTEMCTL = "/usr/bin/systemctl"
 HELPER = "/usr/lib/wallvision/network-helper.py"
+NFT = "/usr/sbin/nft"
+IP = "/usr/sbin/ip"
+IP_FORWARD_PATH = Path("/proc/sys/net/ipv4/ip_forward")
+FORWARDING_STATE_PATH = STATE_DIR / "forwarding.json"
 STATE_DIR = Path("/var/lib/wallvision/network")
 RUNTIME_DIR = Path("/run/wallvision-network")
 MAX_REQUEST = 65536
@@ -579,12 +583,235 @@ def delete_profile(request):
     return {"deleted": True, "uuid": profile["uuid"]}
 
 
+
+def validate_forwarding_request(request):
+    validate_keys(request, (
+        "op", "ingress_interface", "ingress_mac", "egress_interface",
+        "egress_mac", "protocol", "external_port", "destination_ip",
+        "destination_port",
+    ))
+    if request["op"] != "add_forwarding":
+        raise BrokerError("unsupported forwarding operation")
+    ingress = validate_interface(request["ingress_interface"])
+    egress = validate_interface(request["egress_interface"])
+    if ingress == egress:
+        raise BrokerError("ingress and egress adapters must be different")
+    for field in ("ingress_mac", "egress_mac"):
+        mac = request[field]
+        if not isinstance(mac, str) or (mac and not MAC_RE.fullmatch(mac)):
+            raise BrokerError("invalid forwarding adapter MAC")
+    protocol = request["protocol"]
+    if protocol not in ("tcp", "udp"):
+        raise BrokerError("forwarding protocol must be TCP or UDP")
+    external_port = request["external_port"]
+    destination_port = request["destination_port"]
+    for port in (external_port, destination_port):
+        if not isinstance(port, int) or isinstance(port, bool) or not 1 <= port <= 65535:
+            raise BrokerError("forwarding port must be between 1 and 65535")
+    try:
+        destination = ipaddress.ip_address(request["destination_ip"])
+    except (ValueError, TypeError) as error:
+        raise BrokerError("invalid forwarding destination address") from error
+    if destination.version != 4 or not (destination.is_private or destination.is_link_local):
+        raise BrokerError("forwarding destination must be a private IPv4 address")
+    if destination.is_loopback or destination.is_unspecified or destination.is_multicast:
+        raise BrokerError("invalid forwarding destination address")
+    return {
+        "ingress_interface": ingress, "ingress_mac": request["ingress_mac"].lower(),
+        "egress_interface": egress, "egress_mac": request["egress_mac"].lower(),
+        "protocol": protocol, "external_port": external_port,
+        "destination_ip": str(destination), "destination_port": destination_port,
+    }
+
+
+def read_forwarding_state():
+    try:
+        with FORWARDING_STATE_PATH.open("r", encoding="utf-8") as stream:
+            state = json.load(stream)
+    except FileNotFoundError:
+        return {"ip_forward_original": None, "ip_forward_changed": False, "rules": []}
+    except (OSError, ValueError) as error:
+        raise BrokerError("forwarding state is unavailable") from error
+    if not isinstance(state, dict) or not isinstance(state.get("rules"), list):
+        raise BrokerError("forwarding state is invalid")
+    return state
+
+
+def current_ip_forward():
+    try:
+        value = IP_FORWARD_PATH.read_text(encoding="ascii").strip()
+    except OSError as error:
+        raise BrokerError("IPv4 forwarding sysctl is unavailable") from error
+    if value not in ("0", "1"):
+        raise BrokerError("IPv4 forwarding sysctl has an unexpected value")
+    return value
+
+
+def set_ip_forward(value):
+    if value not in ("0", "1"):
+        raise BrokerError("invalid IPv4 forwarding sysctl value")
+    try:
+        IP_FORWARD_PATH.write_text(value + "\n", encoding="ascii")
+    except OSError as error:
+        raise BrokerError("could not update IPv4 forwarding sysctl") from error
+
+
+def ensure_nft_chains():
+    run_exec([NFT, "add", "table", "ip", "wallvision"], timeout=10, check=False)
+    run_exec([
+        NFT, "add", "chain", "ip", "wallvision", "prerouting", "{",
+        "type", "nat", "hook", "prerouting", "priority", "dstnat", ";",
+        "policy", "accept", ";", "}",
+    ], timeout=10, check=False)
+    run_exec([
+        NFT, "add", "chain", "ip", "wallvision", "forward", "{",
+        "type", "filter", "hook", "forward", "priority", "filter", ";",
+        "policy", "accept", ";", "}",
+    ], timeout=10, check=False)
+
+
+def forwarding_comment(rule_id):
+    return "wallvision:" + rule_id
+
+
+def nft_rule_handle(chain, comment):
+    output = run_exec([NFT, "-a", "list", "chain", "ip", "wallvision", chain], timeout=10, check=False)
+    match = re.search(r'comment\\s+"' + re.escape(comment) + r'".*?#\\s*handle\\s+(\\d+)', output)
+    return match.group(1) if match else None
+
+
+def delete_nft_rule(chain, comment):
+    handle = nft_rule_handle(chain, comment)
+    if handle:
+        run_exec([NFT, "delete", "rule", "ip", "wallvision", chain, "handle", handle], timeout=10, check=False)
+
+
+def add_nft_rules(rule):
+    tag = forwarding_comment(rule["id"])
+    run_exec([
+        NFT, "add", "rule", "ip", "wallvision", "prerouting",
+        "iifname", rule["ingress_interface"], rule["protocol"], "dport",
+        str(rule["external_port"]), "dnat", "to",
+        rule["destination_ip"] + ":" + str(rule["destination_port"]),
+        "comment", tag,
+    ], timeout=10)
+    run_exec([
+        NFT, "add", "rule", "ip", "wallvision", "forward",
+        "iifname", rule["ingress_interface"], "oifname", rule["egress_interface"],
+        "ip", "daddr", rule["destination_ip"], rule["protocol"], "dport",
+        str(rule["destination_port"]), "ct", "status", "dnat", "accept",
+        "comment", tag,
+    ], timeout=10)
+
+
+def add_forwarding(request):
+    config = validate_forwarding_request(request)
+    ingress = device_snapshot(config["ingress_interface"])
+    egress = device_snapshot(config["egress_interface"])
+    if config["ingress_mac"] and ingress["mac"] != config["ingress_mac"]:
+        raise BrokerError("ingress adapter MAC address changed")
+    if config["egress_mac"] and egress["mac"] != config["egress_mac"]:
+        raise BrokerError("egress adapter MAC address changed")
+    route = run_exec([IP, "-4", "route", "get", config["destination_ip"]], timeout=5)
+    route_fields = route.split()
+    if "dev" not in route_fields or route_fields[route_fields.index("dev") + 1] != config["egress_interface"]:
+        raise BrokerError("selected egress adapter is not the active route to the destination")
+
+    state = read_forwarding_state()
+    for existing in state["rules"]:
+        if (
+            existing["ingress_interface"] == config["ingress_interface"]
+            and existing["protocol"] == config["protocol"]
+            and existing["external_port"] == config["external_port"]
+        ):
+            raise BrokerError("an inbound rule already uses this interface, protocol and port")
+    original = state["ip_forward_original"]
+    changed = state["ip_forward_changed"]
+    if not state["rules"]:
+        original = current_ip_forward()
+        changed = original == "0"
+    if changed:
+        set_ip_forward("1")
+    rule = {"id": uuid.uuid4().hex, **config}
+    try:
+        ensure_nft_chains()
+        add_nft_rules(rule)
+    except Exception as error:
+        tag = forwarding_comment(rule["id"])
+        delete_nft_rule("prerouting", tag)
+        delete_nft_rule("forward", tag)
+        if not state["rules"] and changed and original == "0":
+            set_ip_forward("0")
+        if isinstance(error, BrokerError):
+            raise
+        raise BrokerError("could not install the requested nftables forwarding rule") from error
+    state["ip_forward_original"] = original
+    state["ip_forward_changed"] = changed
+    state["rules"].append(rule)
+    atomic_json(FORWARDING_STATE_PATH, state)
+    return {"rule": rule}
+
+
+def list_forwarding():
+    state = read_forwarding_state()
+    return {"rules": state["rules"]}
+
+
+def delete_forwarding(request):
+    validate_keys(request, ("op", "rule_id"))
+    rule_id = request["rule_id"]
+    if not isinstance(rule_id, str) or not TXN_RE.fullmatch(rule_id):
+        raise BrokerError("invalid forwarding rule identifier")
+    state = read_forwarding_state()
+    rule = next((item for item in state["rules"] if item.get("id") == rule_id), None)
+    if rule is None:
+        raise BrokerError("forwarding rule does not exist")
+    tag = forwarding_comment(rule_id)
+    delete_nft_rule("prerouting", tag)
+    delete_nft_rule("forward", tag)
+    state["rules"] = [item for item in state["rules"] if item.get("id") != rule_id]
+    if state["rules"]:
+        atomic_json(FORWARDING_STATE_PATH, state)
+    else:
+        try:
+            FORWARDING_STATE_PATH.unlink()
+        except FileNotFoundError:
+            pass
+        if state.get("ip_forward_changed") and state.get("ip_forward_original") in ("0", "1"):
+            if current_ip_forward() == "1":
+                set_ip_forward(state["ip_forward_original"])
+    return {"deleted": True, "rule_id": rule_id}
+
+
+def restore_forwarding():
+    state = read_forwarding_state()
+    if not state["rules"]:
+        return {"restored": 0}
+    if state.get("ip_forward_changed"):
+        set_ip_forward("1")
+    ensure_nft_chains()
+    restored = 0
+    for rule in state["rules"]:
+        tag = forwarding_comment(rule["id"])
+        if not nft_rule_handle("prerouting", tag):
+            add_nft_rules(rule)
+        restored += 1
+    return {"restored": restored}
+
+
 def dispatch(request):
     operation = request.get("op")
     if operation == "apply_profile":
         return apply_profile(request)
     if operation == "confirm":
         return confirm_transaction(request)
+    if operation == "add_forwarding":
+        return add_forwarding(request)
+    if operation == "list_forwarding":
+        validate_keys(request, ("op",))
+        return list_forwarding()
+    if operation == "delete_forwarding":
+        return delete_forwarding(request)
     if operation == "list_profiles":
         validate_keys(request, ("op",))
         return list_profiles()
@@ -619,6 +846,9 @@ def main():
         raise SystemExit("network broker must run as root")
     if sys.argv[1:] and len(sys.argv) == 3 and sys.argv[1] == "--rollback":
         rollback_transaction(sys.argv[2])
+        return 0
+    if sys.argv[1:] == ["--restore-forwarding"]:
+        restore_forwarding()
         return 0
     server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM, fileno=os.dup(3))
     connection, _address = server.accept()
