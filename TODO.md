@@ -14,9 +14,9 @@
 ## Текущий статус (проверено 2026-12-05)
 - Основной репозиторий: [Shnyak/wallvision](https://github.com/Shnyak/wallvision), ветка `feature/web-manager-matter`.
 - Основной PR: [#68](https://github.com/Shnyak/wallvision/pull/68), открыт, Draft, не слит.
-- Текущий branch HEAD: `6514fef3f9a547d9a78cb39420e2c721e3d17605` (последняя проверка 2026-12-05).
+- Текущий branch HEAD: `858e265dba142a254fb42c32771d0ee93b6cfe1f` (последняя проверка 2026-12-05).
 - Сетевой блок уже опубликован в рабочей ветке; незавершёнными остаются CI, security audit и hardware acceptance.
-- CI для текущего HEAD `6514fef3`: [push run 47542883395](https://github.com/Shnyak/wallvision/actions/runs/47542883395) и [PR run 47542891856](https://github.com/Shnyak/wallvision/actions/runs/47542891856) — SUCCESS. Unit tests, native-pipeline tests, FFmpeg/DRM renderer compile, cargo fmt --check и cargo clippy --locked --all-targets прошли; package build skipped согласно политике. Аппаратные проверки не проводились.
+- CI для HEAD `858e265d`: [push run 47544029565](https://github.com/Shnyak/wallvision/actions/runs/47544029565) — SUCCESS. Unit tests, native-pipeline tests, FFmpeg/DRM renderer compile, cargo fmt --check и cargo clippy --locked --all-targets прошли; package build skipped согласно политике. PR run для этого HEAD отдельно не подтверждён; аппаратные проверки не проводились.
 - Спецификация сетевого менеджера находится в `docs/NETWORK_MANAGER.md`; её реализация опубликована в рабочей ветке.
 - Полное удаление legacy identity `viewpie` ещё не выполнено; чистая установка без миграции остаётся обязательным требованием отдельного следующего этапа.
 - Monitor: [PR #9](https://github.com/Shnyak/wallvision-monitor/pull/9), Draft, не слит; HEAD `29162cabae7c544be6028db41e100ac906f549f3`; [CI run 47500200080](https://github.com/Shnyak/wallvision-monitor/actions/runs/47500200080) — SUCCESS.
@@ -52,7 +52,7 @@
 - [ ] TODO — проверить ограничения WS-Security UsernameToken и нестандартной ONVIF-аутентификации.
 - [x] DONE — начальный password bootstrap/login, PBKDF2-HMAC-SHA256 verifier, 12h HttpOnly/SameSite session cookies, login rate limit и same-origin checks присутствуют в PR #68.
 - [ ] TODO — усилить до production: оценить KDF (Argon2id), CSRF/revocation/logout, recovery/reset, security audit и тесты.
-- [ ] IN PROGRESS — device-bound AES-256-GCM vault добавлен: случайный ключ в /var/lib/wallvision, 0700/0600, автоматическая миграция plaintext URL при Config::load, шифрование при save_atomic, systemd доступ к каталогу. Исправлен compile error в key-permission test и rustfmt миграционных тестов. CI на HEAD `6514fef3` прошёл unit tests, fmt и clippy. Backup/restore, symlink/TOCTOU audit, API/log secret audit, browser E2E и reboot hardware test остаются.
+- [ ] IN PROGRESS — device-bound AES-256-GCM vault добавлен: случайный ключ в /var/lib/wallvision, 0700/0600, автоматическая миграция plaintext URL при Config::load, шифрование при save_atomic, systemd доступ к каталогу. Symlink/TOCTOU защита усилена через pinned directory fd, openat/O_NOFOLLOW и проверку owner/type/mode ключевого файла и каталога; добавлены тесты symlink и plaintext с префиксом `wv1:`. CI на HEAD `858e265d` прошёл unit/native tests, FFmpeg/DRM compile, fmt и clippy. API audit подтвердил маскирование RTSP user-info в CameraDto; тест подключения и его логи не включают URL/учётные данные. Backup/restore отсутствует (API/функции экспорта конфигурации не обнаружены); browser E2E и reboot hardware test остаются. Нужен отдельный безопасный backup/restore контракт с переносом vault key или re-encryption под ключ назначения.
 - [ ] TODO — завершить системную страницу: диагностика потоков/декодеров, логи без секретов, обновления и безопасный перезапуск; обзор расширен датой сборки и load average.
 - [ ] TODO — реализовать реальные формы подключения Home Assistant и Matter commissioning; текущий раздел интеграций содержит только статические карточки.
 - [ ] TODO — проверить мобильный и desktop интерфейс в браузерах.
@@ -170,3 +170,6 @@
 
 
 2026-12-05T16:35:15Z — DONE — исправлены два rustfmt diff в тесте миграции учётных данных — [commit 6514fef3](https://github.com/Shnyak/wallvision/commit/6514fef3f9a547d9a78cb39420e2c721e3d17605) — push CI [47542883395](https://github.com/Shnyak/wallvision/actions/runs/47542883395) и PR CI [47542891856](https://github.com/Shnyak/wallvision/actions/runs/47542891856) SUCCESS; unit/native tests, FFmpeg/DRM compile, fmt и clippy прошли; package build skipped. Hardware validation не проводилась.
+
+
+2026-12-05T16:50:42.210Z — DONE — CI для hardened credential key loader: [commit 858e265d](https://github.com/Shnyak/wallvision/commit/858e265dba142a254fb42c32771d0ee93b6cfe1f), [push run 47544029565](https://github.com/Shnyak/wallvision/actions/runs/47544029565) SUCCESS — зависимости, installer helper, embedded JS, Rust tests, native pipeline, FFmpeg/DRM compile, fmt и clippy прошли; package build skipped. API/log audit: RTSP credentials маскируются в CameraDto; probe error/log path не включает URL. Backup/restore не реализован; hardware/browser acceptance не проводились.
