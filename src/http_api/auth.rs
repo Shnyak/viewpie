@@ -396,9 +396,10 @@ pub async fn require_api_token(request: Request<Body>, next: Next) -> Response {
 #[cfg(test)]
 mod tests {
     use super::{
-        constant_time_eq, hex_decode, hex_encode, public_auth_route, public_manager_asset,
+        constant_time_eq, hex_decode, hex_encode, origin_is_same_origin, public_auth_route,
+        public_manager_asset,
     };
-    use axum::http::Method;
+    use axum::http::{HeaderMap, HeaderValue, Method};
 
     #[test]
     fn bearer_token_comparison_is_exact() {
@@ -421,6 +422,31 @@ mod tests {
         assert!(!public_manager_asset(&Method::POST, "/manager"));
         assert!(!public_manager_asset(&Method::GET, "/api/status"));
         assert!(!public_manager_asset(&Method::GET, "/manager/api/config"));
+    }
+
+    #[test]
+    fn state_changing_requests_reject_cross_origin_headers() {
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            axum::http::header::HOST,
+            HeaderValue::from_static("wallvision.local"),
+        );
+        headers.insert(
+            axum::http::header::ORIGIN,
+            HeaderValue::from_static("https://attacker.example"),
+        );
+        assert!(!origin_is_same_origin(&headers));
+
+        headers.insert(
+            axum::http::header::ORIGIN,
+            HeaderValue::from_static("http://wallvision.local"),
+        );
+        assert!(origin_is_same_origin(&headers));
+    }
+
+    #[test]
+    fn requests_without_origin_remain_compatible_with_cli_clients() {
+        assert!(origin_is_same_origin(&HeaderMap::new()));
     }
 
     #[test]
