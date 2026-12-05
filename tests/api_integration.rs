@@ -264,8 +264,14 @@ fn start_server() {
 fn t00_manager_reads_are_public_but_camera_mutations_require_authorization() {
     start_server();
     // Normal wall/Manager viewing must work after reboot without a master password.
-    assert_eq!(request_without_token("GET", "/api/status", None).status, 200);
-    assert_eq!(request_without_token("GET", "/api/cameras", None).status, 200);
+    assert_eq!(
+        request_without_token("GET", "/api/status", None).status,
+        200
+    );
+    assert_eq!(
+        request_without_token("GET", "/api/cameras", None).status,
+        200
+    );
     assert_ne!(
         request_without_token("GET", "/api/cameras/yard/snapshot", None).status,
         401
@@ -281,7 +287,8 @@ fn t00_manager_reads_are_public_but_camera_mutations_require_authorization() {
             "POST",
             "/api/cameras",
             Some(r#"{"name":"unauthorized","url":"rtsp://127.0.0.1:1/test"}"#)
-        ).status,
+        )
+        .status,
         401
     );
     assert_eq!(request("GET", "/api/status", None).status, 200);
