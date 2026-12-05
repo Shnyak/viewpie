@@ -1,12 +1,11 @@
 wallvision (0.3.7-1) unstable; urgency=medium
 
-  * Rename the Debian package and systemd service to WallVision.
-  * Migrate configuration, updater state and cache directories atomically,
-    preserving legacy Viewpie paths as compatibility symlinks.
-  * Keep the existing service account, configuration filename, updater socket
-    and legacy executable aliases compatible during the package transition.
+  * Establish a clean-install WallVision package identity.
+  * Use the wallvision system account, group, service and configuration paths.
+  * Remove legacy package aliases, path migration and executable symlinks.
+  * Add a peer-credential-checked NetworkManager broker with timed rollback.
 
- -- Shnyak <95693971+Shnyak@users.noreply.github.com>  Fri, 04 Dec 2026 15:00:00 +0300
+ -- Shnyak <95693971+Shnyak@users.noreply.github.com>  Sat, 05 Dec 2026 18:00:00 +0300
 
 viewpie (0.3.6-1) unstable; urgency=medium
 

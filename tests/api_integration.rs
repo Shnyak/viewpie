@@ -1,5 +1,4 @@
 // This file contains modifications generated with assistance from Qwen AI
-// Original project: https://github.com/snoack/viewpie
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! End-to-end integration tests for the embedded HTTP REST API.
@@ -104,7 +103,7 @@ impl Reply {
     }
 }
 
-const API_TOKEN: &str = "viewpie-test-api-token";
+const API_TOKEN: &str = "wallvision-test-api-token";
 
 fn request(method: &str, path: &str, body: Option<&str>) -> Reply {
     request_with_token(method, path, body, Some(API_TOKEN))
@@ -220,15 +219,15 @@ fn start_server() {
     static INIT: Once = Once::new();
     INIT.call_once(|| {
         let dir = std::env::temp_dir();
-        let cfg_path: PathBuf = dir.join(format!("viewpie-it-{}.yaml", std::process::id()));
+        let cfg_path: PathBuf = dir.join(format!("wallvision-it-{}.yaml", std::process::id()));
         std::fs::write(&cfg_path, config_yaml()).unwrap();
 
         let log_path = cfg_path.with_extension("log");
         let log = std::fs::File::create(&log_path).unwrap();
         let child = Command::new(bin_path())
             .arg(&cfg_path)
-            .env("VIEWPIE_API_BIND", server_addr())
-            .env("VIEWPIE_RESTART_TOKEN", API_TOKEN)
+            .env("wallvision_API_BIND", server_addr())
+            .env("wallvision_RESTART_TOKEN", API_TOKEN)
             .env("RUST_LOG", "warn")
             .stdout(Stdio::from(log.try_clone().unwrap()))
             .stderr(Stdio::from(log))
