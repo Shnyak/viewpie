@@ -1060,8 +1060,8 @@
     var file = $("backup-file").files[0];
     var passphrase = $("backup-restore-passphrase").value;
     if (!file) return;
-    if (file.size > 16 * 1024 * 1024) {
-      $("backup-message").textContent = "Файл резервной копии превышает 16 MiB.";
+    if (file.size > 16 * 1024 * 1024 + 64) {
+      $("backup-message").textContent = "Файл резервной копии превышает допустимый размер.";
       return;
     }
     if (!window.confirm("Восстановить конфигурацию из выбранной копии? Текущие настройки камер и панелей будут заменены. После этого потребуется перезагрузка.")) return;
