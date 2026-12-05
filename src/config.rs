@@ -70,7 +70,7 @@ pub enum DecoderPreference {
 }
 
 /// A single RTSP feed (camera) definition.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FeedConfig {
     /// Sub-stream URL used in grid view (low resolution).
     pub url: String,
@@ -80,6 +80,18 @@ pub struct FeedConfig {
     /// Preferred decode path. Auto fills unused hardware slots after explicit preferences.
     #[serde(default)]
     pub decoder: DecoderPreference,
+}
+
+impl std::fmt::Debug for FeedConfig {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let fullscreen_url = self.fullscreen_url.as_ref().map(|_| "[REDACTED]");
+        formatter
+            .debug_struct("FeedConfig")
+            .field("url", &"[REDACTED]")
+            .field("fullscreen_url", &fullscreen_url)
+            .field("decoder", &self.decoder)
+            .finish()
+    }
 }
 
 /// Screen state policy applied after WallVision startup and physical display reconnect.
@@ -615,6 +627,20 @@ defaults:
   panel: outside
   rotation_interval: 20
 "#;
+
+
+    #[test]
+    fn feed_config_debug_redacts_rtsp_credentials() {
+        let feed = FeedConfig {
+            url: "rtsp://operator:secret@camera/live".into(),
+            fullscreen_url: Some("rtsp://operator:secret@camera/main".into()),
+            decoder: DecoderPreference::Auto,
+        };
+        let debug = format!("{feed:?}");
+        assert!(!debug.contains("operator"));
+        assert!(!debug.contains("secret"));
+        assert!(debug.contains("[REDACTED]"));
+    }
 
     #[test]
     fn parses_sample_config() {
