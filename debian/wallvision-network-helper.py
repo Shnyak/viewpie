@@ -744,6 +744,23 @@ def add_nft_rules(rule):
     add_nft_forward_rule(rule)
 
 
+def forwarding_timer_unit(rule_id):
+    return "wallvision-nat-rollback-" + rule_id
+
+
+def start_forwarding_timer(rule_id):
+    run_exec([
+        SYSTEMD_RUN, "--quiet", "--collect", "--unit=" + forwarding_timer_unit(rule_id),
+        "--on-active=" + str(ROLLBACK_SECONDS) + "s",
+        "/usr/bin/python3", HELPER, "--rollback-forwarding", rule_id,
+    ], timeout=15)
+
+
+def stop_forwarding_timer(rule_id):
+    unit = forwarding_timer_unit(rule_id)
+    run_exec([SYSTEMCTL, "stop", unit + ".timer", unit + ".service"], timeout=10, check=False)
+
+
 def add_forwarding(request):
     config = validate_forwarding_request(request)
     ingress = device_snapshot(config["ingress_interface"])
@@ -773,38 +790,100 @@ def add_forwarding(request):
         changed = original == "0"
     if changed:
         set_ip_forward("1")
-    rule = {"id": uuid.uuid4().hex, **config}
+    rule_id = uuid.uuid4().hex
+    token = secrets.token_urlsafe(32)
+    rule = {
+        "id": rule_id, **config, "confirmed": False,
+        "token_sha256": hashlib.sha256(token.encode("ascii")).hexdigest(),
+    }
+    original_rules = list(state["rules"])
+    state["ip_forward_original"] = original
+    state["ip_forward_changed"] = changed
+    state["rules"] = original_rules + [rule]
     try:
-        ensure_nft_chains()
-        add_nft_rules(rule)
-        state["ip_forward_original"] = original
-        state["ip_forward_changed"] = changed
-        state["rules"].append(rule)
         atomic_json(FORWARDING_STATE_PATH, state)
+        start_forwarding_timer(rule_id)
+        ensure_nft_chains()
+        add_nft_prerouting_rule(rule)
+        add_nft_forward_rule(rule)
     except Exception as error:
-        tag = forwarding_comment(rule["id"])
-        try:
-            delete_nft_rule("prerouting", tag)
-            delete_nft_rule("forward", tag)
-        except BrokerError:
-            pass
-        if not had_rules and changed and original == "0":
+        cleanup_failed = False
+        tag = forwarding_comment(rule_id)
+        for chain in ("prerouting", "forward"):
             try:
-                set_ip_forward("0")
+                delete_nft_rule(chain, tag)
+            except BrokerError:
+                cleanup_failed = True
+        if not cleanup_failed:
+            try:
+                stop_forwarding_timer(rule_id)
             except BrokerError:
                 pass
+            state["rules"] = original_rules
+            if original_rules:
+                atomic_json(FORWARDING_STATE_PATH, state)
+            else:
+                try:
+                    FORWARDING_STATE_PATH.unlink()
+                except FileNotFoundError:
+                    pass
+                if changed and original == "0":
+                    try:
+                        set_ip_forward("0")
+                    except BrokerError:
+                        pass
         if isinstance(error, BrokerError):
             raise
         raise BrokerError("could not install the requested nftables forwarding rule") from error
-    return {"rule": rule}
+    public_rule = {key: value for key, value in rule.items() if key != "token_sha256"}
+    return {"rule": public_rule, "confirmation_token": token}
 
 
 def list_forwarding():
     state = read_forwarding_state()
-    return {"rules": state["rules"]}
+    rules = [
+        {key: value for key, value in rule.items() if key != "token_sha256"}
+        for rule in state["rules"]
+    ]
+    return {"rules": rules}
 
 
-def delete_forwarding(request):
+def confirm_forwarding(request):
+    validate_keys(request, ("op", "rule_id", "token"))
+    rule_id = request["rule_id"]
+    token = request["token"]
+    if not isinstance(rule_id, str) or not TXN_RE.fullmatch(rule_id):
+        raise BrokerError("invalid forwarding rule identifier")
+    if not isinstance(token, str) or not 1 <= len(token) <= 256:
+        raise BrokerError("invalid forwarding confirmation token")
+    try:
+        supplied_hash = hashlib.sha256(token.encode("ascii")).hexdigest()
+    except UnicodeEncodeError as error:
+        raise BrokerError("invalid forwarding confirmation token") from error
+    state = read_forwarding_state()
+    rule = next((item for item in state["rules"] if item.get("id") == rule_id), None)
+    if rule is None or rule.get("confirmed"):
+        raise BrokerError("forwarding rule is not awaiting confirmation")
+    if not hmac.compare_digest(supplied_hash, rule.get("token_sha256", "")):
+        raise BrokerError("forwarding confirmation failed")
+    rule["confirmed"] = True
+    rule.pop("token_sha256", None)
+    atomic_json(FORWARDING_STATE_PATH, state)
+    stop_forwarding_timer(rule_id)
+    return {"confirmed": True, "rule_id": rule_id}
+
+
+def rollback_forwarding(rule_id):
+    if not isinstance(rule_id, str) or not TXN_RE.fullmatch(rule_id):
+        raise BrokerError("invalid forwarding rule identifier")
+    state = read_forwarding_state()
+    rule = next((item for item in state["rules"] if item.get("id") == rule_id), None)
+    if rule is None or rule.get("confirmed"):
+        return {"rolled_back": False, "rule_id": rule_id}
+    return delete_forwarding({"op": "delete_forwarding", "rule_id": rule_id}, stop_timer=False)
+
+
+def delete_forwarding(request, stop_timer=True):
     validate_keys(request, ("op", "rule_id"))
     rule_id = request["rule_id"]
     if not isinstance(rule_id, str) or not TXN_RE.fullmatch(rule_id):
@@ -813,6 +892,8 @@ def delete_forwarding(request):
     rule = next((item for item in state["rules"] if item.get("id") == rule_id), None)
     if rule is None:
         raise BrokerError("forwarding rule does not exist")
+    if stop_timer:
+        stop_forwarding_timer(rule_id)
     tag = forwarding_comment(rule_id)
     delete_nft_rule("prerouting", tag)
     delete_nft_rule("forward", tag)
@@ -832,8 +913,14 @@ def delete_forwarding(request):
 
 def restore_forwarding():
     state = read_forwarding_state()
+    pending = [rule["id"] for rule in state["rules"] if not rule.get("confirmed")]
+    rolled_back = 0
+    for rule_id in pending:
+        rollback_forwarding(rule_id)
+        rolled_back += 1
+    state = read_forwarding_state()
     if not state["rules"]:
-        return {"restored": 0}
+        return {"restored": 0, "rolled_back": rolled_back}
     set_ip_forward("1")
     ensure_nft_chains()
     restored = 0
@@ -844,7 +931,7 @@ def restore_forwarding():
         if not nft_rule_handle("forward", tag):
             add_nft_forward_rule(rule)
         restored += 1
-    return {"restored": restored}
+    return {"restored": restored, "rolled_back": rolled_back}
 
 
 def remove_all_network_state():
@@ -878,6 +965,8 @@ def dispatch(request):
         return list_forwarding()
     if operation == "delete_forwarding":
         return delete_forwarding(request)
+    if operation == "confirm_forwarding":
+        return confirm_forwarding(request)
     if operation == "list_profiles":
         validate_keys(request, ("op",))
         return list_profiles()
@@ -922,6 +1011,9 @@ def main():
         return 0
     if sys.argv[1:] == ["--remove-network-state"]:
         remove_all_network_state()
+        return 0
+    if sys.argv[1:] == ["--rollback-forwarding"] and len(sys.argv) == 3:
+        rollback_forwarding(sys.argv[2])
         return 0
     server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM, fileno=os.dup(3))
     connection, _address = server.accept()
