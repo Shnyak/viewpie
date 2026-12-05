@@ -138,6 +138,103 @@ pub async fn discover_onvif(
     }))
 }
 
+
+#[derive(Debug, Deserialize)]
+pub struct DeviceInfoRequest {
+    /// ONVIF XAddr returned by WS-Discovery. Only literal private IPv4 targets are accepted.
+    pub xaddr: String,
+    #[serde(default)]
+    pub username: Option<String>,
+    #[serde(default)]
+    pub password: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct DeviceInfoResponse {
+    pub host: String,
+    pub manufacturer: Option<String>,
+    pub model: Option<String>,
+    pub firmware_version: Option<String>,
+    pub serial_number: Option<String>,
+    pub hardware_id: Option<String>,
+}
+
+static DEVICE_INFO_SEMAPHORE: Semaphore = Semaphore::const_new(2);
+
+/// Query one discovered ONVIF endpoint using credentials explicitly supplied by the operator.
+/// No credential guessing, arbitrary DNS targets, or unbounded response bodies.
+pub async fn get_device_info(
+    Json(request): Json<DeviceInfoRequest>,
+) -> Result<Json<DeviceInfoResponse>, ApiError> {
+    let _permit = DEVICE_INFO_SEMAPHORE
+        .try_acquire()
+        .map_err(|_| ApiError::Unavailable("ONVIF device query limit reached".into()))?;
+    let url = reqwest::Url::parse(&request.xaddr)
+        .map_err(|_| ApiError::bad_request("invalid ONVIF XAddr"))?;
+    if !matches!(url.scheme(), "http" | "https")
+        || url.username() != ""
+        || url.password().is_some()
+        || url.fragment().is_some()
+    {
+        return Err(ApiError::bad_request("ONVIF XAddr must be an HTTP(S) URL without embedded credentials or fragment"));
+    }
+    let host = url
+        .host_str()
+        .ok_or_else(|| ApiError::bad_request("ONVIF XAddr has no host"))?;
+    let address = host
+        .parse::<Ipv4Addr>()
+        .map_err(|_| ApiError::bad_request("ONVIF XAddr must use a literal IPv4 address"))?;
+    if !(address.is_private() || address.is_link_local()) || address.is_loopback() {
+        return Err(ApiError::bad_request("ONVIF target must be on a private or link-local IPv4 network"));
+    }
+
+    let client = reqwest::Client::builder()
+        .connect_timeout(Duration::from_secs(3))
+        .timeout(Duration::from_secs(5))
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .map_err(|error| ApiError::Unavailable(format!("cannot create ONVIF client: {error}")))?;
+    let envelope = r#"<?xml version="1.0" encoding="UTF-8"?>
+<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope"
+ xmlns:tds="http://www.onvif.org/ver10/device/wsdl">
+ <s:Body><tds:GetDeviceInformation/></s:Body>
+</s:Envelope>"#;
+    let mut call = client
+        .post(url)
+        .header("Content-Type", "application/soap+xml; charset=utf-8")
+        .body(envelope);
+    if let Some(username) = request.username.as_deref() {
+        call = call.basic_auth(username, request.password.as_deref());
+    }
+    let response = call
+        .send()
+        .await
+        .map_err(|_| ApiError::Unavailable("ONVIF device did not answer the information request; check credentials and endpoint".into()))?;
+    if !response.status().is_success() {
+        return Err(ApiError::Unavailable(format!("ONVIF device returned HTTP {}", response.status())));
+    }
+    if response.content_length().is_some_and(|length| length > 65_536) {
+        return Err(ApiError::Unavailable("ONVIF response exceeds 64 KiB".into()));
+    }
+    let bytes = response
+        .bytes()
+        .await
+        .map_err(|_| ApiError::Unavailable("could not read ONVIF response".into()))?;
+    if bytes.len() > 65_536 {
+        return Err(ApiError::Unavailable("ONVIF response exceeds 64 KiB".into()));
+    }
+    let xml = std::str::from_utf8(&bytes)
+        .map_err(|_| ApiError::Unavailable("ONVIF response is not UTF-8 XML".into()))?;
+    Ok(Json(DeviceInfoResponse {
+        host: address.to_string(),
+        manufacturer: extract_local_element(xml, "Manufacturer").map(|v| xml_unescape(&v)),
+        model: extract_local_element(xml, "Model").map(|v| xml_unescape(&v)),
+        firmware_version: extract_local_element(xml, "FirmwareVersion").map(|v| xml_unescape(&v)),
+        serial_number: extract_local_element(xml, "SerialNumber").map(|v| xml_unescape(&v)),
+        hardware_id: extract_local_element(xml, "HardwareId").map(|v| xml_unescape(&v)),
+    }))
+}
+
 #[derive(Clone, Copy)]
 struct Ipv4Cidr {
     network: u32,
