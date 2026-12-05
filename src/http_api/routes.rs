@@ -19,6 +19,11 @@ pub fn router(state: AppState) -> Router {
         .route("/manager/", get(manager::index))
         .route("/manager/assets/app.js", get(manager::app_js))
         .route("/manager/assets/app.css", get(manager::app_css))
+        // Public login state and one-time bearer-bootstrapped master-password setup.
+        .route("/api/auth/status", get(crate::http_api::auth::auth_status))
+        .route("/api/auth/setup", post(crate::http_api::auth::setup_master_password))
+        .route("/api/auth/login", post(crate::http_api::auth::login))
+        .route("/api/auth/logout", post(crate::http_api::auth::logout))
         // State control
         .route("/api/pause", post(control::pause))
         .route("/api/resume", post(control::resume))
