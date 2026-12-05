@@ -14,9 +14,9 @@
 ## Текущий статус (проверено 2026-12-05)
 - Основной репозиторий: [Shnyak/wallvision](https://github.com/Shnyak/wallvision), ветка `feature/web-manager-matter`.
 - Основной PR: [#68](https://github.com/Shnyak/wallvision/pull/68), открыт, Draft, не слит.
-- Текущий branch HEAD: `2620e4fa9d47c48c13ab28952e9f3b30d1c6c837` (последняя проверка 2026-12-05).
+- Текущий branch HEAD: `6514fef3f9a547d9a78cb39420e2c721e3d17605` (последняя проверка 2026-12-05).
 - Сетевой блок уже опубликован в рабочей ветке; незавершёнными остаются CI, security audit и hardware acceptance.
-- CI для текущего HEAD: [run 47540251948](https://github.com/Shnyak/wallvision/actions/runs/47540251948) — FAILURE на compile тестового target: borrow of moved PathBuf в src/secret_store.rs; installer helper и embedded JavaScript прошли. Исправление подготовлено к следующему batch; native tests/fmt/clippy/build пока не запускались.
+- CI для текущего HEAD `6514fef3`: [push run 47542883395](https://github.com/Shnyak/wallvision/actions/runs/47542883395) и [PR run 47542891856](https://github.com/Shnyak/wallvision/actions/runs/47542891856) — SUCCESS. Unit tests, native-pipeline tests, FFmpeg/DRM renderer compile, cargo fmt --check и cargo clippy --locked --all-targets прошли; package build skipped согласно политике. Аппаратные проверки не проводились.
 - Спецификация сетевого менеджера находится в `docs/NETWORK_MANAGER.md`; её реализация опубликована в рабочей ветке.
 - Полное удаление legacy identity `viewpie` ещё не выполнено; чистая установка без миграции остаётся обязательным требованием отдельного следующего этапа.
 - Monitor: [PR #9](https://github.com/Shnyak/wallvision-monitor/pull/9), Draft, не слит; HEAD `29162cabae7c544be6028db41e100ac906f549f3`; [CI run 47500200080](https://github.com/Shnyak/wallvision-monitor/actions/runs/47500200080) — SUCCESS.
@@ -52,7 +52,7 @@
 - [ ] TODO — проверить ограничения WS-Security UsernameToken и нестандартной ONVIF-аутентификации.
 - [x] DONE — начальный password bootstrap/login, PBKDF2-HMAC-SHA256 verifier, 12h HttpOnly/SameSite session cookies, login rate limit и same-origin checks присутствуют в PR #68.
 - [ ] TODO — усилить до production: оценить KDF (Argon2id), CSRF/revocation/logout, recovery/reset, security audit и тесты.
-- [ ] IN PROGRESS — device-bound AES-256-GCM vault добавлен в commit 2620e4f: случайный ключ в /var/lib/wallvision, 0700/0600, автоматическая миграция plaintext URL при Config::load, шифрование при save_atomic, systemd доступ к каталогу. CI выявил compile error в key-permission test; исправление и миграционные тесты готовятся. Backup/restore, symlink/TOCTOU audit, browser E2E и reboot hardware test остаются.
+- [ ] IN PROGRESS — device-bound AES-256-GCM vault добавлен: случайный ключ в /var/lib/wallvision, 0700/0600, автоматическая миграция plaintext URL при Config::load, шифрование при save_atomic, systemd доступ к каталогу. Исправлен compile error в key-permission test и rustfmt миграционных тестов. CI на HEAD `6514fef3` прошёл unit tests, fmt и clippy. Backup/restore, symlink/TOCTOU audit, API/log secret audit, browser E2E и reboot hardware test остаются.
 - [ ] TODO — завершить системную страницу: диагностика потоков/декодеров, логи без секретов, обновления и безопасный перезапуск; обзор расширен датой сборки и load average.
 - [ ] TODO — реализовать реальные формы подключения Home Assistant и Matter commissioning; текущий раздел интеграций содержит только статические карточки.
 - [ ] TODO — проверить мобильный и desktop интерфейс в браузерах.
@@ -167,3 +167,6 @@
 2026-12-05T16:06Z — DONE — rustfmt исправления для 29 hunk в 9 Rust-файлах записаны в ветку — commit 585927c2 — commit создан и branch ref обновлён; полная CI-проверка ожидалась в следующем batch.
 
 2026-12-05T16:06Z — IN PROGRESS — добавлен device-bound AES-256-GCM vault для RTSP URL, отдельный machine key, автоматическая plaintext migration при загрузке, systemd/postinst permissions — commit 2620e4fa — CI run 47540251948: helper и JavaScript passed; Rust tests failed на borrow-of-moved PathBuf в тесте прав ключа; исправление и migration tests готовятся. Никаких package builds не запускалось.
+
+
+2026-12-05T16:35:15Z — DONE — исправлены два rustfmt diff в тесте миграции учётных данных — [commit 6514fef3](https://github.com/Shnyak/wallvision/commit/6514fef3f9a547d9a78cb39420e2c721e3d17605) — push CI [47542883395](https://github.com/Shnyak/wallvision/actions/runs/47542883395) и PR CI [47542891856](https://github.com/Shnyak/wallvision/actions/runs/47542891856) SUCCESS; unit/native tests, FFmpeg/DRM compile, fmt и clippy прошли; package build skipped. Hardware validation не проводилась.
