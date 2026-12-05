@@ -68,7 +68,7 @@ pub async fn discover_nvr_channels(
 ) -> Result<Json<NvrDiscoveryResponse>, ApiError> {
     let _permit = NVR_SEMAPHORE
         .try_acquire()
-        .map_err(|_| ApiError::Unavailable("NVR discovery is already running".into()))?;
+        .map_err(|_| ApiError::Unavailable("device discovery is already running".into()))?;
     let address = validate_host(&request.host)?;
     if request.http_port == 0 || request.rtsp_port == 0 {
         return Err(ApiError::bad_request(
@@ -179,7 +179,9 @@ async fn discover_hikvision(
         return Ok(None);
     }
 
-    let model = local_element(&info, "model").or_else(|| local_element(&info, "deviceType"));
+    let device_type = local_element(&info, "deviceType");
+    let model = local_element(&info, "model").or_else(|| device_type.clone());
+    let standalone_camera = is_hikvision_camera(device_type.as_deref(), model.as_deref());
     let input_xml = get_text(
         client,
         base,
@@ -214,10 +216,20 @@ async fn discover_hikvision(
     .flatten()
     .unwrap_or_default();
 
-    let channels = parse_hikvision_channels(&input_xml, &status_xml, &streams_xml, rtsp_port);
+    let mut channels = parse_hikvision_channels(&input_xml, &status_xml, &streams_xml, rtsp_port);
+    if channels.is_empty() && standalone_camera {
+        channels.push(NvrChannel {
+            channel: 1,
+            name: "Camera 1".into(),
+            main_stream_path: "/Streaming/Channels/101".into(),
+            sub_stream_path: "/Streaming/Channels/102".into(),
+            online: None,
+            source_ip: None,
+        });
+    }
     if channels.is_empty() {
         return Err(ApiError::Unavailable(
-            "Hikvision API responded, but no streaming channels were returned".into(),
+            "Hikvision API responded, but no camera or NVR channels were returned".into(),
         ));
     }
     let _ = address;
@@ -250,10 +262,13 @@ async fn discover_dahua(
         return Ok(None);
     }
 
+    let device_type = key_value(&system_info, "deviceType")
+        .or_else(|| local_element(&system_info, "deviceType"));
     let model = key_value(&system_info, "deviceModel")
         .or_else(|| key_value(&system_info, "model"))
         .or_else(|| local_element(&system_info, "deviceModel"))
         .or_else(|| local_element(&system_info, "model"));
+    let standalone_camera = is_dahua_camera(device_type.as_deref(), model.as_deref());
     let count_text = get_text(
         client,
         base,
@@ -275,11 +290,14 @@ async fn discover_dahua(
     .ok()
     .flatten();
     let titles = parse_dahua_channel_titles(titles_text.as_deref().unwrap_or_default());
-    let count = parse_dahua_channel_count(count_text.as_deref().unwrap_or_default())
-        .or_else(|| titles.keys().max().map(|index| index + 1))
-        .ok_or_else(|| {
-            ApiError::Unavailable("Dahua API did not report the video input channel count".into())
-        })?;
+    let count = determine_dahua_channel_count(
+        count_text.as_deref().unwrap_or_default(),
+        &titles,
+        standalone_camera,
+    )
+    .ok_or_else(|| {
+        ApiError::Unavailable("Dahua API did not report the video input channel count".into())
+    })?;
     if count == 0 || count > MAX_CHANNELS {
         return Err(ApiError::Unavailable(
             "Dahua returned an unsupported channel count".into(),
@@ -319,7 +337,7 @@ async fn get_text(
         .await
         .map_err(|_| {
             ApiError::Unavailable(
-                "NVR HTTP API request failed; check address, port and credentials".into(),
+                "device HTTP API request failed; check address, port and credentials".into(),
             )
         })?;
     match response.status() {
@@ -328,12 +346,12 @@ async fn get_text(
         }
         StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => {
             return Err(ApiError::Unavailable(
-                "NVR rejected the supplied credentials or API access is disabled".into(),
+                "device rejected the supplied credentials or API access is disabled".into(),
             ));
         }
         status if !status.is_success() => {
             return Err(ApiError::Unavailable(format!(
-                "NVR HTTP API returned status {status}"
+                "device HTTP API returned status {status}"
             )));
         }
         _ => {}
@@ -347,14 +365,14 @@ async fn read_bounded_text(mut response: Response) -> Result<String, ApiError> {
         .is_some_and(|length| length > MAX_RESPONSE_BYTES as u64)
     {
         return Err(ApiError::Unavailable(
-            "NVR API response exceeds 64 KiB".into(),
+            "device API response exceeds 64 KiB".into(),
         ));
     }
     let mut bytes = Vec::new();
     while let Some(chunk) = response
         .chunk()
         .await
-        .map_err(|_| ApiError::Unavailable("could not read NVR API response".into()))?
+        .map_err(|_| ApiError::Unavailable("could not read device API response".into()))?
     {
         if bytes.len() + chunk.len() > MAX_RESPONSE_BYTES {
             return Err(ApiError::Unavailable(
@@ -364,7 +382,7 @@ async fn read_bounded_text(mut response: Response) -> Result<String, ApiError> {
         bytes.extend_from_slice(&chunk);
     }
     String::from_utf8(bytes)
-        .map_err(|_| ApiError::Unavailable("NVR API response is not UTF-8".into()))
+        .map_err(|_| ApiError::Unavailable("device API response is not UTF-8".into()))
 }
 
 fn validate_host(value: &str) -> Result<Ipv4Addr, ApiError> {
@@ -375,14 +393,14 @@ fn validate_host(value: &str) -> Result<Ipv4Addr, ApiError> {
     }
     let address = value
         .parse::<Ipv4Addr>()
-        .map_err(|_| ApiError::bad_request("NVR host must be a literal IPv4 address"))?;
+        .map_err(|_| ApiError::bad_request("device host must be a literal IPv4 address"))?;
     if !(address.is_private() || address.is_link_local())
         || address.is_loopback()
         || address.is_unspecified()
         || address.is_multicast()
     {
         return Err(ApiError::bad_request(
-            "NVR target must be on a private or link-local IPv4 network",
+            "device target must be on a private or link-local IPv4 network",
         ));
     }
     Ok(address)
@@ -489,6 +507,29 @@ fn parse_hikvision_channels(
             source_ip: entry.source_ip,
         })
         .collect()
+}
+
+fn is_hikvision_camera(device_type: Option<&str>, model: Option<&str>) -> bool {
+    let device_type = device_type.unwrap_or_default().to_ascii_lowercase();
+    let model = model.unwrap_or_default().to_ascii_lowercase();
+    device_type.contains("camera") || device_type.contains("ipc") || model.starts_with("ds-2cd")
+}
+
+fn is_dahua_camera(device_type: Option<&str>, model: Option<&str>) -> bool {
+    let device_type = device_type.unwrap_or_default().to_ascii_lowercase();
+    let model = model.unwrap_or_default().to_ascii_lowercase();
+    device_type.contains("ipc") || device_type.contains("camera") || model.contains("ipc")
+}
+
+fn determine_dahua_channel_count(
+    count_response: &str,
+    titles: &BTreeMap<u32, String>,
+    standalone_camera: bool,
+) -> Option<u32> {
+    parse_dahua_channel_count(count_response)
+        .filter(|count| *count > 0)
+        .or_else(|| titles.keys().max().map(|index| index + 1))
+        .or_else(|| standalone_camera.then_some(1))
 }
 
 fn parse_dahua_channel_count(response: &str) -> Option<u32> {
@@ -620,6 +661,33 @@ mod tests {
         assert_eq!(channels[1].name, "Yard");
         assert_eq!(channels[1].online, Some(false));
         assert_eq!(channels[1].main_stream_path, "/Streaming/Channels/201");
+    }
+
+    #[test]
+    fn detects_standalone_camera_models() {
+        assert!(super::is_hikvision_camera(
+            Some("IPCamera"),
+            Some("DS-2CD2347G2")
+        ));
+        assert!(super::is_dahua_camera(
+            Some("IPC-HDW"),
+            Some("IPC-HDW1234")
+        ));
+        assert!(!super::is_hikvision_camera(Some("NVR"), Some("DS-7608")));
+        assert!(!super::is_dahua_camera(Some("NVR"), Some("NVR5216")));
+    }
+
+    #[test]
+    fn standalone_dahua_camera_falls_back_to_one_channel() {
+        let titles = std::collections::BTreeMap::new();
+        assert_eq!(
+            super::determine_dahua_channel_count("", &titles, true),
+            Some(1)
+        );
+        assert_eq!(
+            super::determine_dahua_channel_count("", &titles, false),
+            None
+        );
     }
 
     #[test]

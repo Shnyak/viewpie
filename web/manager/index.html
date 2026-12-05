@@ -90,18 +90,18 @@
         <div class="panel nvr-panel">
           <div class="section-heading">
             <div>
-              <h2>Каналы видеорегистратора</h2>
-              <p class="muted">Автоопределение Hikvision ISAPI и Dahua CGI по HTTP. Логин и пароль используются для доступа к NVR и по умолчанию подставляются в RTSP URL; проверьте URL перед сохранением.</p>
+              <h2>Потоки камеры / видеорегистратора</h2>
+              <p class="muted">Автоопределение Hikvision ISAPI и Dahua CGI по HTTP. Подходит для отдельной IP-камеры и NVR. Логин и пароль используются для доступа к NVR и по умолчанию подставляются в RTSP URL; проверьте URL перед сохранением.</p>
             </div>
-            <button id="nvr-discover" type="button">Найти каналы NVR</button>
+            <button id="nvr-discover" type="button">Найти потоки</button>
           </div>
           <div class="form-grid">
-            <label>IP-адрес NVR<input id="nvr-host" inputmode="decimal" maxlength="15" placeholder="192.168.1.100"></label>
+            <label>IP-адрес устройства<input id="nvr-host" inputmode="decimal" maxlength="15" placeholder="192.168.1.100"></label>
             <label>HTTP-порт<input id="nvr-http-port" type="number" min="1" max="65535" value="80"></label>
             <label>RTSP-порт<input id="nvr-rtsp-port" type="number" min="1" max="65535" value="554"></label>
             <label>Производитель<select id="nvr-vendor"><option value="auto">Автоопределение</option><option value="hikvision">Hikvision</option><option value="dahua">Dahua</option></select></label>
-            <label>Логин NVR<input id="nvr-username" autocomplete="off"></label>
-            <label>Пароль NVR<input id="nvr-password" type="password" autocomplete="new-password"></label>
+            <label>Логин<input id="nvr-username" autocomplete="off"></label>
+            <label>Пароль<input id="nvr-password" type="password" autocomplete="new-password"></label>
             <p id="nvr-status" class="muted wide" aria-live="polite">Введите адрес регистратора и учётные данные. Для неподдерживаемых моделей доступен ручной шаблон канала.</p>
           </div>
           <div id="nvr-channel-list" class="list"></div>

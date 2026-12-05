@@ -1122,7 +1122,7 @@
           '<div class="actions"><span class="status-pill">Обнаружено</span>' +
           (xaddr ? '<button class="secondary device-info-button" data-xaddr="' + escapeAttr(xaddr) + '">Определить модель</button>' +
             '<button class="secondary device-profiles-button" data-xaddr="' + escapeAttr(xaddr) + '">Профили и RTSP</button>' +
-            '<button class="secondary nvr-use-device" data-host="' + escapeAttr(nvrHost) + '" data-port="' + nvrPort + '">Использовать как NVR</button>' : '') +
+            '<button class="secondary nvr-use-device" data-host="' + escapeAttr(nvrHost) + '" data-port="' + nvrPort + '">Использовать устройство</button>' : '') +
           '<div class="device-profiles"></div>' +
           '</div></article>';
       }).join("") || '<p class="muted">Устройства не ответили. Проверьте multicast, VLAN и межсетевой экран.</p>';
@@ -1270,7 +1270,7 @@
     $("nvr-http-port").value = nvrButton.dataset.port || "80";
     $("nvr-username").value = $("discovery-username").value.trim();
     $("nvr-password").value = $("discovery-password").value;
-    $("nvr-status").textContent = "Адрес ONVIF-устройства перенесён. Проверьте HTTP-порт и выполните поиск каналов.";
+    $("nvr-status").textContent = "Адрес ONVIF-устройства перенесён. Проверьте HTTP-порт и выполните поиск потоков.";
     $("nvr-host").scrollIntoView({ behavior: "smooth", block: "center" });
   });
 
@@ -1308,7 +1308,7 @@
   $("nvr-discover").addEventListener("click", async function () {
     var button = $("nvr-discover");
     button.disabled = true;
-    $("nvr-status").textContent = "Определяю производителя и запрашиваю список каналов…";
+    $("nvr-status").textContent = "Определяю производителя и запрашиваю список потоков…";
     $("nvr-channel-list").textContent = "";
     try {
       var result = await api("/api/discovery/nvr/channels", {
