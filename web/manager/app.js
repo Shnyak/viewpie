@@ -116,9 +116,28 @@
     var cameras = await api("/api/cameras");
     panelCameraNames = cameras.map(function (camera) { return camera.name; });
     if (!$("panel-form").hidden) renderViewportEditor();
+    var cameraPanelReferences = {};
+    try {
+      var panelList = await api("/api/panels");
+      var panelDetails = await Promise.all((panelList.panels || []).map(function (item) {
+        return api("/api/panels/" + encodeURIComponent(item.id));
+      }));
+      panelDetails.forEach(function (panel) {
+        (panel.viewports || []).forEach(function (viewport) {
+          (viewport.feeds || []).forEach(function (cameraName) {
+            if (!cameraPanelReferences[cameraName]) cameraPanelReferences[cameraName] = [];
+            var label = panel.name || panel.id;
+            if (cameraPanelReferences[cameraName].indexOf(label) < 0) cameraPanelReferences[cameraName].push(label);
+          });
+        });
+      });
+    } catch (_) { /* camera CRUD remains available if panel references cannot be loaded */ }
     $("camera-list").innerHTML = cameras.map(function (camera) {
       return '<article class="list-item"><div><strong>' + escapeHtml(camera.name) + '</strong><small>' +
         (camera.running ? "Поток активен" : "Ожидает") + " · используется панелями: " + camera.ref_count +
+        (cameraPanelReferences[camera.name] && cameraPanelReferences[camera.name].length
+          ? " · " + cameraPanelReferences[camera.name].join(", ")
+          : "") +
         '</small><div class="camera-preview" data-camera="' + escapeAttr(camera.name) + '"></div></div><div class="actions"><span class="status-pill">' + escapeHtml(camera.decoder || "auto") +
         '</span><button class="secondary camera-snapshot" data-name="' + escapeAttr(camera.name) + '">Снимок</button>' +
         '<button class="secondary camera-test" data-name="' + escapeAttr(camera.name) + '">Проверить</button>' +
@@ -203,6 +222,7 @@
         (active ? '<span class="status-pill active-pill">Активна</span>' :
         '<button class="secondary activate-panel" data-id="' + escapeAttr(panel.id) + '">Показать</button>') +
         '<button class="secondary panel-edit" data-id="' + escapeAttr(panel.id) + '">Изменить</button>' +
+        '<button class="secondary panel-duplicate" data-id="' + escapeAttr(panel.id) + '">Копировать</button>' +
         '<button class="danger panel-delete" data-id="' + escapeAttr(panel.id) + '">Удалить</button></div></article>';
     }).join("") || '<p class="muted">Панели ещё не созданы.</p>';
     Array.prototype.forEach.call(document.querySelectorAll(".panel-move"), function (button) {
@@ -248,6 +268,37 @@
           renderPanelPreview();
           $("panel-form").scrollIntoView({ behavior: "smooth", block: "start" });
         } catch (error) { toast(error.message, true); }
+      });
+    });
+    Array.prototype.forEach.call(document.querySelectorAll(".panel-duplicate"), function (button) {
+      button.addEventListener("click", async function () {
+        button.disabled = true;
+        try {
+          var source = await api("/api/panels/" + encodeURIComponent(button.dataset.id));
+          var baseId = button.dataset.id.slice(0, 38) + "_copy";
+          var newId = baseId;
+          var suffix = 2;
+          while ((data.panels || []).some(function (item) { return item.id === newId; })) {
+            newId = baseId + "_" + suffix;
+            suffix += 1;
+          }
+          await api("/api/panels", {
+            method: "POST",
+            body: JSON.stringify({
+              id: newId,
+              name: (source.name || button.dataset.id).slice(0, 70) + " (копия)",
+              layout: source.layout || "",
+              viewports: source.viewports || []
+            })
+          });
+          await loadPanels();
+          await loadStatus();
+          toast("Создана копия панели: " + newId);
+        } catch (error) {
+          toast("Не удалось скопировать панель: " + (error.message || String(error)), true);
+        } finally {
+          button.disabled = false;
+        }
       });
     });
     Array.prototype.forEach.call(document.querySelectorAll(".panel-delete"), function (button) {

@@ -14,11 +14,11 @@
 ## Текущий статус (проверено 2026-12-05)
 - Основной репозиторий: [Shnyak/wallvision](https://github.com/Shnyak/wallvision), ветка `feature/web-manager-matter`.
 - Основной PR: [#68](https://github.com/Shnyak/wallvision/pull/68), открыт, Draft, не слит.
-- Текущий branch HEAD: `bc3ba1c7e12e77a86f8432545781ffbd495610b0`.
-- Staged implementation HEAD: `1b05d4a64467fa86906a1f9274f6dcb06381c9d6`, построен поверх спецификации `37f591dcb61a173ef983a1d14704ed8d976b6cd8`; commits ещё не опубликованы в ветку.
-- CI для HEAD `bc3ba1c`: [run 47532578859](https://github.com/Shnyak/wallvision/actions/runs/47532578859) — in progress; на последней проверке setup/dependencies, helper validation и embedded JavaScript validation прошли; Rust tests/fmt/clippy ещё ожидались.
-- Спецификация сетевого менеджера подготовлена отдельным commit `37f591dcb61a173ef983a1d14704ed8d976b6cd8`; branch ref пока не перемещён.
-- Переименование clean-install identity `wallvision` и реализация сетевого блока подготовлены в staged batch; branch ref не перемещён, CI не запускался.
+- Текущий branch HEAD перед этим пакетом: `8d400cf968ac993c569d85463535bfd3d635561b`.
+- Сетевой блок уже опубликован в рабочей ветке; незавершёнными остаются CI, security audit и hardware acceptance.
+- CI для HEAD `8d400cf`: [run 47532761058](https://github.com/Shnyak/wallvision/actions/runs/47532761058) и [run 47532756458](https://github.com/Shnyak/wallvision/actions/runs/47532756458) — in progress; helper и embedded JavaScript validation прошли, Rust tests выполнялись.
+- Спецификация сетевого менеджера находится в `docs/NETWORK_MANAGER.md`; её реализация опубликована в рабочей ветке.
+- Полное удаление legacy identity `viewpie` ещё не выполнено; чистая установка без миграции остаётся обязательным требованием отдельного следующего этапа.
 - Monitor: [PR #9](https://github.com/Shnyak/wallvision-monitor/pull/9), Draft, не слит; HEAD `29162cabae7c544be6028db41e100ac906f549f3`; [CI run 47500200080](https://github.com/Shnyak/wallvision-monitor/actions/runs/47500200080) — SUCCESS.
 - HDMI-CEC: WallVision [PR #63](https://github.com/Shnyak/wallvision/pull/63), Draft; HA integration [PR #48](https://github.com/Shnyak/wallvision-home-assistant-integration/pull/48), Draft. Аппаратная проверка не проводилась.
 - Последний опубликованный WallVision release: [v0.3.6](https://github.com/Shnyak/wallvision/releases/tag/v0.3.6). v0.3.7 и Monitor release не опубликованы.
@@ -39,13 +39,13 @@
 ### CI и текущая ветка
 - [x] DONE — CI для HEAD `76ef991b67feff19c1231e725056bf38110fd6e1`: Rust tests, native pipeline, FFmpeg/DRM renderer, fmt, clippy и Debian package builds Bookworm armhf, Bookworm arm64, Trixie arm64 прошли в runs 47510582992 и 47510586905.
 - [x] DONE — последний подтверждённый CI run 47520483545 прошёл на branch HEAD до пакетного обновления.
-- [ ] TODO — после одного обновления branch ref запустить тестовый CI для staged clean-install identity и сетевого блока; package matrix должна остаться skipped.
+- [ ] TODO — после завершения Web Manager одним крупным batch выполнить clean-install identity refactor и полный CI; package matrix должна остаться skipped.
 - [ ] TODO — запускать Debian package matrix вручную только после реализации всех запланированных модулей.
 
 ### Web Manager
 Связанные задачи: [#70 ONVIF](https://github.com/Shnyak/wallvision/issues/70), [#72 редакторы](https://github.com/Shnyak/wallvision/issues/72), [#73 безопасность](https://github.com/Shnyak/wallvision/issues/73).
 - [x] DONE — базовый grid editor: назначение камер в ячейки, добавление строк/столбцов и сохранение через API присутствуют в PR #68.
-- [ ] IN PROGRESS — 16×16 square preview, квадратные ячейки визуального редактора, добавление/удаление строк и столбцов, визуальное управление слотами/камерами; код подготовлен, ждёт CI.
+- [ ] IN PROGRESS — 16×16 square preview, квадратные ячейки редактора, управление слотами/камерами, копирование панелей и отображение имён панелей для каждой камеры; код подготовлен, ждёт CI.
 - [ ] TODO — завершить валидацию ссылок/слотов и end-to-end тесты; оставить JSON только как расширенный режим.
 - [ ] TODO — проверить ONVIF discovery, Digest auth, получение профилей и RTSP URI на реальных камерах разных производителей.
 - [ ] TODO — реализовать перечисление каналов NVR, включая нужные vendor-specific адаптеры; сейчас есть только ONVIF WS-Discovery, device info, Media Profiles и RTSP URI.
@@ -160,3 +160,5 @@
 2026-12-05T14:48:01.167Z — IN PROGRESS — Web Manager: визуальное создание/удаление слотов и назначение камер реализовано поверх panel API; требуется embedded-JS validation и browser acceptance.
 
 2026-12-05T14:49:59.934Z — IN PROGRESS — Web Manager: добавлена таблица decoder_status по каждой камере и проверка формата ID слота; требуется embedded-JS validation и CI.
+
+2026-12-05T14:52:40.915Z — IN PROGRESS — Web Manager: добавлены копирование панели и список панелей, использующих каждую камеру; требуется embedded-JS validation и CI.
