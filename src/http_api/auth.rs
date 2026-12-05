@@ -161,8 +161,8 @@ fn valid_session(headers: &HeaderMap) -> bool {
     sessions.contains_key(&token)
 }
 
-fn cookie_header(token: &str, request: &Request<Body>) -> String {
-    let secure = request.headers().get(ORIGIN)
+fn cookie_header(token: &str, headers: &HeaderMap) -> String {
+    let secure = headers.get(ORIGIN)
         .and_then(|value| value.to_str().ok())
         .is_some_and(|origin| origin.starts_with("https://"));
     format!(
@@ -225,7 +225,7 @@ pub async fn auth_status() -> Json<AuthStatus> {
 }
 
 pub async fn setup_master_password(
-    request: Request<Body>,
+    headers: HeaderMap,
     Json(input): Json<PasswordRequest>,
 ) -> Result<Response, ApiError> {
     if input.password.len() < 12 || input.password.len() > 1024 {
@@ -248,12 +248,12 @@ pub async fn setup_master_password(
     write_password_record(&record).map_err(ApiError::Internal)?;
     let token = make_session();
     let mut response = (StatusCode::OK, Json(serde_json::json!({"ok": true}))).into_response();
-    response.headers_mut().insert(SET_COOKIE, cookie_header(&token, &request).parse().unwrap());
+    response.headers_mut().insert(SET_COOKIE, cookie_header(&token, &headers).parse().unwrap());
     Ok(response)
 }
 
 pub async fn login(
-    request: Request<Body>,
+    headers: HeaderMap,
     Json(input): Json<PasswordRequest>,
 ) -> Result<Response, ApiError> {
     if input.password.len() > 1024 {
