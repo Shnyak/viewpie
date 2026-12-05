@@ -65,7 +65,11 @@ impl CameraDto {
             // Never serialize RTSP credentials to the browser. The masked marker is
             // understood by update_camera so an unchanged password is preserved.
             url: mask_rtsp_credentials(&s.config.url),
-            fullscreen_url: s.config.fullscreen_url.as_deref().map(mask_rtsp_credentials),
+            fullscreen_url: s
+                .config
+                .fullscreen_url
+                .as_deref()
+                .map(mask_rtsp_credentials),
             decoder: s.config.decoder,
             ref_count: s.ref_count,
             running: s.running,

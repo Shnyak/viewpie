@@ -34,8 +34,7 @@ const SESSION_TTL: Duration = Duration::from_secs(12 * 60 * 60);
 
 static SESSIONS: LazyLock<Mutex<HashMap<String, Instant>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
-static LOGIN_ATTEMPTS: LazyLock<Mutex<Vec<Instant>>> =
-    LazyLock::new(|| Mutex::new(Vec::new()));
+static LOGIN_ATTEMPTS: LazyLock<Mutex<Vec<Instant>>> = LazyLock::new(|| Mutex::new(Vec::new()));
 static SETUP_LOCK: LazyLock<AsyncMutex<()>> = LazyLock::new(|| AsyncMutex::new(()));
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -107,8 +106,7 @@ fn hex_decode(value: &str) -> Result<Vec<u8>, String> {
     (0..value.len())
         .step_by(2)
         .map(|index| {
-            u8::from_str_radix(&value[index..index + 2], 16)
-                .map_err(|_| "invalid hex value".into())
+            u8::from_str_radix(&value[index..index + 2], 16).map_err(|_| "invalid hex value".into())
         })
         .collect()
 }
@@ -144,8 +142,8 @@ fn write_password_record(record: &PasswordRecord) -> Result<(), String> {
 }
 
 fn make_session() -> String {
-    let token = uuid::Uuid::new_v4().simple().to_string()
-        + &uuid::Uuid::new_v4().simple().to_string();
+    let token =
+        uuid::Uuid::new_v4().simple().to_string() + &uuid::Uuid::new_v4().simple().to_string();
     let mut sessions = SESSIONS.lock().expect("session mutex poisoned");
     sessions.retain(|_, expiry| *expiry > Instant::now());
     sessions.insert(token.clone(), Instant::now() + SESSION_TTL);
@@ -183,14 +181,18 @@ fn cookie_header(token: &str, headers: &HeaderMap) -> String {
 
 fn clear_session(headers: &HeaderMap) {
     if let Some(token) = session_from_headers(headers) {
-        SESSIONS.lock().expect("session mutex poisoned").remove(&token);
+        SESSIONS
+            .lock()
+            .expect("session mutex poisoned")
+            .remove(&token);
     }
 }
 
 fn constant_time_eq(expected: &[u8], supplied: &[u8]) -> bool {
     let mut difference = expected.len() ^ supplied.len();
     for index in 0..expected.len().max(supplied.len()) {
-        difference |= usize::from(*expected.get(index).unwrap_or(&0) ^ *supplied.get(index).unwrap_or(&0));
+        difference |=
+            usize::from(*expected.get(index).unwrap_or(&0) ^ *supplied.get(index).unwrap_or(&0));
     }
     difference == 0
 }
@@ -234,10 +236,7 @@ fn public_manager_asset(method: &Method, path: &str) -> bool {
     method == Method::GET
         && matches!(
             path,
-            "/manager"
-                | "/manager/"
-                | "/manager/assets/app.js"
-                | "/manager/assets/app.css"
+            "/manager" | "/manager/" | "/manager/assets/app.js" | "/manager/assets/app.css"
         )
 }
 
@@ -263,7 +262,10 @@ pub async fn setup_master_password(
         ));
     }
     let _guard = SETUP_LOCK.lock().await;
-    if read_password_record().map_err(ApiError::Internal)?.is_some() {
+    if read_password_record()
+        .map_err(ApiError::Internal)?
+        .is_some()
+    {
         return Err(ApiError::conflict("master password is already configured"));
     }
     let mut salt = [0u8; 16];
@@ -299,7 +301,9 @@ pub async fn login(
         return Err(ApiError::Unauthorized);
     }
     {
-        let mut attempts = LOGIN_ATTEMPTS.lock().expect("login rate-limit mutex poisoned");
+        let mut attempts = LOGIN_ATTEMPTS
+            .lock()
+            .expect("login rate-limit mutex poisoned");
         attempts.retain(|attempt| attempt.elapsed() < Duration::from_secs(60));
         if attempts.len() >= 10 {
             return Ok((
@@ -314,28 +318,36 @@ pub async fn login(
         .map_err(ApiError::Internal)?
         .ok_or_else(|| ApiError::Unavailable("master password has not been configured".into()))?;
     if record.version != 1 || !(PASSWORD_ITERATIONS..=2_000_000).contains(&record.iterations) {
-        return Err(ApiError::Internal("unsupported master-password record parameters".into()));
+        return Err(ApiError::Internal(
+            "unsupported master-password record parameters".into(),
+        ));
     }
     let salt = hex_decode(&record.salt).map_err(ApiError::Internal)?;
     let expected = hex_decode(&record.hash).map_err(ApiError::Internal)?;
     if salt.len() != 16 || expected.len() != 32 {
-        return Err(ApiError::Internal("invalid master-password record lengths".into()));
+        return Err(ApiError::Internal(
+            "invalid master-password record lengths".into(),
+        ));
     }
     let password = input.password;
     let iterations = record.iterations;
-    let actual = tokio::task::spawn_blocking(move || {
-        derive_password_hash(&password, &salt, iterations)
-    })
-    .await
-    .map_err(|error| ApiError::Internal(error.to_string()))?
-    .map_err(ApiError::Internal)?;
+    let actual =
+        tokio::task::spawn_blocking(move || derive_password_hash(&password, &salt, iterations))
+            .await
+            .map_err(|error| ApiError::Internal(error.to_string()))?
+            .map_err(ApiError::Internal)?;
     if !constant_time_eq(&expected, &actual) {
         return Err(ApiError::Unauthorized);
     }
-    LOGIN_ATTEMPTS.lock().expect("login rate-limit mutex poisoned").clear();
+    LOGIN_ATTEMPTS
+        .lock()
+        .expect("login rate-limit mutex poisoned")
+        .clear();
     let token = make_session();
     let mut response = (StatusCode::OK, Json(serde_json::json!({"ok": true}))).into_response();
-    response.headers_mut().insert(SET_COOKIE, cookie_header(&token, &headers).parse().unwrap());
+    response
+        .headers_mut()
+        .insert(SET_COOKIE, cookie_header(&token, &headers).parse().unwrap());
     Ok(response)
 }
 
@@ -344,7 +356,9 @@ pub async fn logout(headers: HeaderMap) -> Response {
     let mut response = (StatusCode::OK, Json(serde_json::json!({"ok": true}))).into_response();
     response.headers_mut().insert(
         SET_COOKIE,
-        format!("{SESSION_COOKIE}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0").parse().unwrap(),
+        format!("{SESSION_COOKIE}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0")
+            .parse()
+            .unwrap(),
     );
     response
 }
@@ -377,7 +391,9 @@ pub async fn require_api_token(request: Request<Body>, next: Next) -> Response {
 
 #[cfg(test)]
 mod tests {
-    use super::{constant_time_eq, hex_decode, hex_encode, public_auth_route, public_manager_asset};
+    use super::{
+        constant_time_eq, hex_decode, hex_encode, public_auth_route, public_manager_asset,
+    };
     use axum::http::Method;
 
     #[test]

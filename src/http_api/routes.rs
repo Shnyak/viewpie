@@ -8,7 +8,9 @@ use axum::middleware;
 use axum::routing::{get, post, put};
 use axum::Router;
 
-use crate::http_api::handlers::{cameras, control, discovery, panels, restart, settings, status, update};
+use crate::http_api::handlers::{
+    cameras, control, discovery, panels, restart, settings, status, update,
+};
 use crate::http_api::manager;
 use crate::http_api::state::AppState;
 
@@ -21,7 +23,10 @@ pub fn router(state: AppState) -> Router {
         .route("/manager/assets/app.css", get(manager::app_css))
         // Public login state and one-time bearer-bootstrapped master-password setup.
         .route("/api/auth/status", get(crate::http_api::auth::auth_status))
-        .route("/api/auth/setup", post(crate::http_api::auth::setup_master_password))
+        .route(
+            "/api/auth/setup",
+            post(crate::http_api::auth::setup_master_password),
+        )
         .route("/api/auth/login", post(crate::http_api::auth::login))
         .route("/api/auth/logout", post(crate::http_api::auth::logout))
         // On-demand ONVIF multicast discovery (bounded, no credential guessing).

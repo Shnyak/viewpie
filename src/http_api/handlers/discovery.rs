@@ -57,12 +57,12 @@ pub async fn discover_onvif(
     let timeout_ms = request.timeout_ms.unwrap_or(3000).clamp(1000, 8000);
     let started = Instant::now();
 
-    let socket = UdpSocket::bind("0.0.0.0:0")
-        .await
-        .map_err(|error| ApiError::Unavailable(format!("cannot open WS-Discovery socket: {error}")))?;
-    socket
-        .set_broadcast(true)
-        .map_err(|error| ApiError::Unavailable(format!("cannot enable discovery broadcast: {error}")))?;
+    let socket = UdpSocket::bind("0.0.0.0:0").await.map_err(|error| {
+        ApiError::Unavailable(format!("cannot open WS-Discovery socket: {error}"))
+    })?;
+    socket.set_broadcast(true).map_err(|error| {
+        ApiError::Unavailable(format!("cannot enable discovery broadcast: {error}"))
+    })?;
 
     let message_id = uuid::Uuid::new_v4();
     let probe = format!(
@@ -81,7 +81,9 @@ pub async fn discover_onvif(
     socket
         .send_to(probe.as_bytes(), MULTICAST)
         .await
-        .map_err(|error| ApiError::Unavailable(format!("cannot send WS-Discovery probe: {error}")))?;
+        .map_err(|error| {
+            ApiError::Unavailable(format!("cannot send WS-Discovery probe: {error}"))
+        })?;
 
     let deadline = tokio::time::Instant::now() + Duration::from_millis(timeout_ms);
     let mut buffer = vec![0u8; 16 * 1024];
@@ -91,7 +93,9 @@ pub async fn discover_onvif(
         let received = match timeout_at(deadline, socket.recv_from(&mut buffer)).await {
             Ok(Ok((size, _peer))) => size,
             Ok(Err(error)) => {
-                return Err(ApiError::Unavailable(format!("WS-Discovery receive failed: {error}")));
+                return Err(ApiError::Unavailable(format!(
+                    "WS-Discovery receive failed: {error}"
+                )));
             }
             Err(_) => break,
         };
@@ -153,7 +157,11 @@ fn parse_cidr(value: &str) -> Result<Ipv4Cidr, String> {
     if prefix > 32 {
         return Err("CIDR prefix must be between 0 and 32".into());
     }
-    let mask = if prefix == 0 { 0 } else { u32::MAX << (32 - prefix) };
+    let mask = if prefix == 0 {
+        0
+    } else {
+        u32::MAX << (32 - prefix)
+    };
     Ok(Ipv4Cidr {
         network: u32::from(address) & mask,
         prefix,
@@ -179,14 +187,8 @@ fn url_host(url: &str) -> Option<String> {
     if let Some(bracketed) = authority.strip_prefix('[') {
         return bracketed.split(']').next().map(str::to_string);
     }
-    Some(
-        authority
-            .split(':')
-            .next()
-            .unwrap_or_default()
-            .to_string(),
-    )
-    .filter(|host| !host.is_empty())
+    Some(authority.split(':').next().unwrap_or_default().to_string())
+        .filter(|host| !host.is_empty())
 }
 
 fn extract_local_element(xml: &str, local_name: &str) -> Option<String> {
