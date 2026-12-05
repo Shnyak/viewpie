@@ -8,6 +8,7 @@ pub mod cameras;
 pub mod control;
 pub mod discovery;
 pub mod network;
+pub mod onvif_auth;
 pub mod panels;
 pub mod restart;
 pub mod settings;
