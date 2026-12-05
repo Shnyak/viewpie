@@ -408,8 +408,9 @@ mod tests {
     use super::{
         camera_write_route, clear_session, constant_time_eq, hex_decode, hex_encode, make_session,
         origin_is_same_origin, public_auth_route, public_manager_asset,
-        same_origin_browser_request, valid_session,
+        same_origin_browser_request, valid_session, SESSIONS,
     };
+    use std::time::{Duration, Instant};
     use axum::http::{HeaderMap, HeaderValue, Method};
 
     #[test]
@@ -506,6 +507,24 @@ mod tests {
         clear_session(&headers);
         assert!(!valid_session(&headers));
         assert!(!valid_session(&HeaderMap::new()));
+    }
+
+    #[test]
+    fn expired_camera_sessions_are_rejected_and_pruned() {
+        let token = make_session();
+        SESSIONS
+            .lock()
+            .unwrap()
+            .insert(token.clone(), Instant::now() - Duration::from_secs(1));
+
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            axum::http::header::COOKIE,
+            HeaderValue::from_str(&format!("wallvision_session={token}")).unwrap(),
+        );
+
+        assert!(!valid_session(&headers));
+        assert!(!SESSIONS.lock().unwrap().contains_key(&token));
     }
 
     #[test]
