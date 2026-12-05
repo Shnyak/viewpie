@@ -385,8 +385,9 @@ pub async fn get_stream_uri(
         })?;
     let stream_url = reqwest::Url::parse(&uri)
         .map_err(|_| ApiError::Unavailable("ONVIF returned an invalid stream URI".into()))?;
+    let expected_host = address.to_string();
     if !matches!(stream_url.scheme(), "rtsp" | "rtsps")
-        || stream_url.host_str() != Some(&address.to_string())
+        || stream_url.host_str() != Some(expected_host.as_str())
     {
         return Err(ApiError::Unavailable(
             "ONVIF returned an RTSP URI that does not point to the discovered device".into(),
