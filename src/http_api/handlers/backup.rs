@@ -73,7 +73,7 @@ pub async fn restore_backup(
     headers: HeaderMap,
     State(state): State<AppState>,
     Json(input): Json<BackupRestoreRequest>,
-) -> Result<Json<serde_json::Value>, ApiError> {
+) -> Result<Response, ApiError> {
     authorize(&headers)?;
     if !(12..=1024).contains(&input.passphrase.len()) {
         return Err(ApiError::bad_request(
