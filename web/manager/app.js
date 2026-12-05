@@ -273,11 +273,47 @@
       });
       $("discovery-status").textContent = "Проверено за " + result.elapsed_ms + " мс. Найдено устройств: " + result.devices.length + ".";
       $("discovery-list").innerHTML = result.devices.map(function (device) {
+        var xaddr = device.xaddrs[0] || "";
         return '<article class="list-item"><div><strong>' + escapeHtml(device.host) + '</strong><small>' +
           escapeHtml(device.types || "ONVIF device") + '</small><small>' +
           escapeHtml(device.scopes || "Описание устройства не предоставлено") + '</small><small>' +
-          device.xaddrs.map(escapeHtml).join("<br>") + '</small></div><span class="status-pill">Обнаружено</span></article>';
+          device.xaddrs.map(escapeHtml).join("<br>") + '</small><div class="device-info muted"></div></div>' +
+          '<div class="actions"><span class="status-pill">Обнаружено</span>' +
+          (xaddr ? '<button class="secondary device-info-button" data-xaddr="' + escapeAttr(xaddr) + '">Определить модель</button>' : '') +
+          '</div></article>';
       }).join("") || '<p class="muted">Устройства не ответили. Проверьте multicast, VLAN и межсетевой экран.</p>';
+      Array.prototype.forEach.call(document.querySelectorAll(".device-info-button"), function (infoButton) {
+        infoButton.addEventListener("click", async function () {
+          var card = infoButton.closest(".list-item");
+          var output = card.querySelector(".device-info");
+          infoButton.disabled = true;
+          output.textContent = "Запрашиваю сведения ONVIF…";
+          try {
+            var username = $("discovery-username").value.trim();
+            var password = $("discovery-password").value;
+            var info = await api("/api/discovery/onvif/device-info", {
+              method: "POST",
+              body: JSON.stringify({
+                xaddr: infoButton.dataset.xaddr,
+                username: username || null,
+                password: password || null
+              })
+            });
+            output.textContent = [
+              info.manufacturer && ("Производитель: " + info.manufacturer),
+              info.model && ("Модель: " + info.model),
+              info.firmware_version && ("Прошивка: " + info.firmware_version),
+              info.serial_number && ("Серийный номер: " + info.serial_number),
+              info.hardware_id && ("Hardware ID: " + info.hardware_id)
+            ].filter(Boolean).join(" · ") || "Устройство ответило, но не вернуло стандартные сведения.";
+          } catch (error) {
+            output.textContent = error.message || String(error);
+          } finally {
+            $("discovery-password").value = "";
+            infoButton.disabled = false;
+          }
+        });
+      });
     } catch (error) {
       $("discovery-status").textContent = error.message || String(error);
     } finally { button.disabled = false; }
