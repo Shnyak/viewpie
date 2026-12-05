@@ -297,7 +297,7 @@ mod tests {
             Some(("IP4.ADDRESS[1]".into(), "192.168.1.20/24".into()))
         );
         assert_eq!(
-            split_escaped_once(r"GENERAL.CONNECTION:Office\\: North", ':'),
+            split_escaped_once(r"GENERAL.CONNECTION:Office\: North", ':'),
             Some(("GENERAL.CONNECTION".into(), "Office: North".into()))
         );
     }
