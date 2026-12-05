@@ -44,7 +44,7 @@ pub async fn send(
         .collect::<Vec<_>>();
     if let Some(challenge) = challenges
         .iter()
-        .find(|value| value.trim_start().starts_with("Digest "))
+        .find(|value| has_scheme(value, "Digest"))
     {
         let parsed = DigestChallenge::parse(challenge)?;
         let uri = match retry.url().query() {
@@ -66,7 +66,7 @@ pub async fn send(
     }
     if challenges
         .iter()
-        .any(|value| value.trim_start().starts_with("Basic "))
+        .any(|value| has_scheme(value, "Basic"))
     {
         let encoded = base64::encode_block(format!("{username}:{password}").as_bytes());
         let mut retry = retry;
@@ -95,7 +95,9 @@ impl DigestChallenge {
     fn parse(value: &str) -> Result<Self, String> {
         let fields = value
             .trim()
-            .strip_prefix("Digest ")
+            .split_once(char::is_whitespace)
+            .filter(|(scheme, _)| scheme.eq_ignore_ascii_case("Digest"))
+            .map(|(_, fields)| fields.trim())
             .ok_or_else(|| "invalid ONVIF Digest challenge".to_string())?;
         let mut values = std::collections::HashMap::new();
         for field in split_directives(fields) {
@@ -208,6 +210,13 @@ impl DigestChallenge {
     }
 }
 
+fn has_scheme(value: &str, expected: &str) -> bool {
+    value
+        .trim_start()
+        .split_once(char::is_whitespace)
+        .is_some_and(|(scheme, _)| scheme.eq_ignore_ascii_case(expected))
+}
+
 fn quote(value: &str) -> String {
     value.replace('\\', "\\\\").replace('"', "\\\"")
 }
@@ -241,7 +250,15 @@ fn hex_hash(algorithm: MessageDigest, value: &[u8]) -> Result<String, String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{split_directives, DigestChallenge};
+    use super::{has_scheme, split_directives, DigestChallenge};
+
+    #[test]
+    fn authentication_scheme_is_case_insensitive() {
+        assert!(has_scheme("digest realm=\"cam\"", "Digest"));
+        assert!(has_scheme(" BASIC realm=\"cam\"", "Basic"));
+        assert!(!has_scheme("Bearer token", "Digest"));
+        assert!(DigestChallenge::parse("digest realm=\"cam\", nonce=\"n\"").is_ok());
+    }
 
     #[test]
     fn splits_quoted_qop_and_realm_commas() {
