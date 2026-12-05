@@ -333,6 +333,12 @@ mod tests {
             mask_rtsp_credentials("rtsp://10.0.0.5/stream"),
             "rtsp://10.0.0.5/stream"
         );
+        assert_eq!(
+            mask_rtsp_credentials(
+                "rtsp://10.0.0.5/stream?username=viewer&password=secret&channel=1&token=abc#main"
+            ),
+            "rtsp://10.0.0.5/stream?username=••••••&password=••••••&channel=1&token=••••••#main"
+        );
     }
 
     #[test]
