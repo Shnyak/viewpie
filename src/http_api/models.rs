@@ -42,7 +42,6 @@ pub struct CameraDto {
     pub running: bool,
 }
 
-
 /// Replace RTSP user-info with a non-secret marker before returning a URL
 /// over the HTTP API. The marker is deliberately not a valid credential.
 fn mask_rtsp_credentials(url: &str) -> String {

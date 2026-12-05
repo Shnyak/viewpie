@@ -310,7 +310,6 @@ pub async fn test_camera(
     }
 }
 
-
 /// Restore an existing credential when a masked API URL is submitted unchanged.
 /// This lets the UI edit host/path without ever reading the password.
 fn restore_masked_credentials(incoming: &str, previous: &str) -> String {
