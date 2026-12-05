@@ -42,22 +42,32 @@ pub async fn send(
         .iter()
         .filter_map(|value| value.to_str().ok())
         .collect::<Vec<_>>();
-    if let Some(challenge) = challenges.iter().find(|value| value.trim_start().starts_with("Digest ")) {
+    if let Some(challenge) = challenges
+        .iter()
+        .find(|value| value.trim_start().starts_with("Digest "))
+    {
         let parsed = DigestChallenge::parse(challenge)?;
         let uri = match retry.url().query() {
             Some(query) => format!("{}?{query}", retry.url().path()),
             None => retry.url().path().to_string(),
         };
-        let authorization = parsed.authorization(username, password, retry.method().as_str(), &uri)?;
+        let authorization =
+            parsed.authorization(username, password, retry.method().as_str(), &uri)?;
         let mut retry = retry;
         retry.headers_mut().insert(
             AUTHORIZATION,
             HeaderValue::from_str(&authorization)
                 .map_err(|_| "invalid ONVIF Digest challenge".to_string())?,
         );
-        return client.execute(retry).await.map_err(|_| "ONVIF Digest request failed".to_string());
+        return client
+            .execute(retry)
+            .await
+            .map_err(|_| "ONVIF Digest request failed".to_string());
     }
-    if challenges.iter().any(|value| value.trim_start().starts_with("Basic ")) {
+    if challenges
+        .iter()
+        .any(|value| value.trim_start().starts_with("Basic "))
+    {
         let encoded = base64::encode_block(format!("{username}:{password}").as_bytes());
         let mut retry = retry;
         retry.headers_mut().insert(
@@ -65,7 +75,10 @@ pub async fn send(
             HeaderValue::from_str(&format!("Basic {encoded}"))
                 .map_err(|_| "invalid ONVIF Basic credentials".to_string())?,
         );
-        return client.execute(retry).await.map_err(|_| "ONVIF Basic request failed".to_string());
+        return client
+            .execute(retry)
+            .await
+            .map_err(|_| "ONVIF Basic request failed".to_string());
     }
     Err("ONVIF device did not offer supported Basic or Digest authentication".into())
 }
