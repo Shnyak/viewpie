@@ -42,10 +42,7 @@ pub async fn send(
         .iter()
         .filter_map(|value| value.to_str().ok())
         .collect::<Vec<_>>();
-    if let Some(challenge) = challenges
-        .iter()
-        .find(|value| has_scheme(value, "Digest"))
-    {
+    if let Some(challenge) = challenges.iter().find(|value| has_scheme(value, "Digest")) {
         let parsed = DigestChallenge::parse(challenge)?;
         let uri = match retry.url().query() {
             Some(query) => format!("{}?{query}", retry.url().path()),
@@ -64,10 +61,7 @@ pub async fn send(
             .await
             .map_err(|_| "ONVIF Digest request failed".to_string());
     }
-    if challenges
-        .iter()
-        .any(|value| has_scheme(value, "Basic"))
-    {
+    if challenges.iter().any(|value| has_scheme(value, "Basic")) {
         let encoded = base64::encode_block(format!("{username}:{password}").as_bytes());
         let mut retry = retry;
         retry.headers_mut().insert(
