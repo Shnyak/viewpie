@@ -198,15 +198,15 @@ mod tests {
 
     #[test]
     fn memory_parser_reports_total_and_available_bytes() {
-        let raw = "MemTotal:       1024000 kB\\nMemFree:         100000 kB\\nMemAvailable:    512000 kB\\n";
+        let raw = "MemTotal:       1024000 kB\nMemFree:         100000 kB\nMemAvailable:    512000 kB\n";
         assert_eq!(parse_memory_bytes(raw), Some((1_048_576_000, 524_288_000)));
     }
 
     #[test]
     fn memory_parser_rejects_missing_or_invalid_values() {
-        assert_eq!(parse_memory_bytes("MemTotal: 1024 kB\\n"), None);
+        assert_eq!(parse_memory_bytes("MemTotal: 1024 kB\n"), None);
         assert_eq!(
-            parse_memory_bytes("MemTotal: invalid kB\\nMemAvailable: 1 kB\\n"),
+            parse_memory_bytes("MemTotal: invalid kB\nMemAvailable: 1 kB\n"),
             None
         );
     }
