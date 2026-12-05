@@ -403,9 +403,15 @@
     if (!rows.length) { root.textContent = "Введите сетку, затем назначьте слоты."; return; }
     var width = Math.max.apply(null, rows.map(function (row) { return row.length; }));
     if (width > 16 || rows.length > 16) { root.textContent = "Размер сетки не должен превышать 16 × 16."; return; }
+    // Render a rectangular matrix even while the operator is editing an incomplete row.
+    rows = rows.map(function (row) {
+      var normalized = row.slice();
+      while (normalized.length < width) normalized.push(".");
+      return normalized;
+    });
     var slots = panelSlotNames();
-    root.style.gridTemplateColumns = "repeat(" + width + ", minmax(44px, 1fr))";
-    root.style.gridTemplateRows = "repeat(" + rows.length + ", 44px)";
+    root.style.gridTemplateColumns = "repeat(" + width + ", minmax(36px, 1fr))";
+    root.style.gridTemplateRows = "repeat(" + rows.length + ", minmax(36px, auto))";
     rows.forEach(function (row, rowIndex) {
       for (var colIndex = 0; colIndex < width; colIndex += 1) {
         var select = document.createElement("select");
@@ -418,13 +424,17 @@
           option.textContent = slot === "." ? "·" : slot;
           select.appendChild(option);
         });
-        select.value = row[colIndex] && options.indexOf(row[colIndex]) >= 0 ? row[colIndex] : ".";
+        select.value = options.indexOf(row[colIndex]) >= 0 ? row[colIndex] : ".";
         select.title = "Строка " + (rowIndex + 1) + ", столбец " + (colIndex + 1);
         select.addEventListener("change", function () {
           var current = parsePanelGrid();
+          current = current.map(function (line) {
+            var normalized = line.slice();
+            while (normalized.length < width) normalized.push(".");
+            return normalized;
+          });
           current[rowIndex][colIndex] = select.value;
           $("panel-layout").value = current.map(function (line) {
-            while (line.length < width) line.push(".");
             return line.join(" ");
           }).join("\n");
           renderPanelPreview();
@@ -1200,6 +1210,46 @@
     $("panel-layout").value = rows.map(function (row) { return row.join(" "); }).join("\n");
     renderPanelPreview();
   });
+  var validatePanelPayload = function (payload) {
+    if (!Array.isArray(payload.viewports)) throw new Error("Слоты должны быть JSON-массивом.");
+    var rows = payload.layout.split(/\\r?\\n/).map(function (line) {
+      return line.trim().split(/\\s+/).filter(Boolean);
+    }).filter(function (row) { return row.length; });
+    if (rows.length < 1 || rows.length > 16) throw new Error("Сетка должна содержать от 1 до 16 строк.");
+    var width = rows[0].length;
+    if (width < 1 || width > 16) throw new Error("Сетка должна содержать от 1 до 16 столбцов.");
+    if (rows.some(function (row) { return row.length !== width; })) {
+      throw new Error("Все строки сетки должны иметь одинаковое число ячеек. Заполните пустые ячейки точкой.");
+    }
+    var slots = new Map();
+    payload.viewports.forEach(function (viewport) {
+      var slot = String(viewport.slot || "");
+      if (!/^[A-Za-z0-9_-]{1,48}$/.test(slot)) {
+        throw new Error("ID слота должен содержать 1–48 латинских букв, цифр, дефисов или подчёркиваний.");
+      }
+      if (slots.has(slot)) throw new Error("Слот «" + slot + "» указан несколько раз.");
+      if (!Array.isArray(viewport.feeds) || viewport.feeds.length === 0) {
+        throw new Error("Для слота «" + slot + "» выберите хотя бы одну камеру.");
+      }
+      viewport.feeds.forEach(function (camera) {
+        if (panelCameraNames.indexOf(camera) < 0) {
+          throw new Error("Слот «" + slot + "» ссылается на неизвестную камеру «" + camera + "».");
+        }
+      });
+      slots.set(slot, viewport);
+    });
+    var used = new Set();
+    rows.forEach(function (row) {
+      row.forEach(function (slot) {
+        if (slot === ".") return;
+        if (!slots.has(slot)) throw new Error("Для ячейки «" + slot + "» не создан слот.");
+        used.add(slot);
+      });
+    });
+    slots.forEach(function (_, slot) {
+      if (!used.has(slot)) throw new Error("Слот «" + slot + "» не используется в сетке.");
+    });
+  };
   $("panel-form").addEventListener("submit", async function (event) {
     event.preventDefault();
     $("panel-error").textContent = "";
@@ -1212,7 +1262,7 @@
         layout: $("panel-layout").value.trim(),
         viewports: JSON.parse($("panel-viewports").value || "[]")
       };
-      if (!Array.isArray(payload.viewports)) throw new Error("Слоты должны быть JSON-массивом.");
+      validatePanelPayload(payload);
       if (editingPanel) await api("/api/panels/" + encodeURIComponent(editingPanel), { method: "PUT", body: JSON.stringify(payload) });
       else await api("/api/panels", { method: "POST", body: JSON.stringify(payload) });
       editingPanel = null; $("panel-form").reset(); $("panel-id").readOnly = false;
