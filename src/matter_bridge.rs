@@ -33,7 +33,7 @@ pub struct BridgeSnapshot {
 
 #[derive(Debug, Error)]
 pub enum BridgeError {
-    #[error("panel endpoint capacity exceeded: maximum {LAST_PANEL_ENDPOINT_ID} panels")]
+    #[error("panel endpoint capacity exceeded: maximum 253 panels")]
     TooManyPanels,
     #[error("panel {0:?} does not exist")]
     UnknownPanel(String),
