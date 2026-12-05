@@ -1,16 +1,63 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Shared Bearer-token authorization for the complete HTTP API.
+//! Web Manager authentication: one-time master-password setup, PBKDF2 password
+//! verification, expiring HttpOnly sessions, and legacy bearer-token access.
+use std::{
+    collections::HashMap,
+    fs::{self, OpenOptions},
+    io::Write,
+    path::PathBuf,
+    sync::{LazyLock, Mutex},
+    time::{Duration, Instant},
+};
+
 use axum::{
     body::Body,
-    http::{header::AUTHORIZATION, HeaderMap, Method, Request},
+    extract::Json,
+    http::{header::{AUTHORIZATION, COOKIE, HOST, ORIGIN, SET_COOKIE}, HeaderMap, Method, Request, StatusCode},
     middleware::Next,
     response::{IntoResponse, Response},
 };
+use openssl::{hash::MessageDigest, pkcs5, rand::rand_bytes};
+use serde::{Deserialize, Serialize};
+use tokio::sync::Mutex as AsyncMutex;
 
 use crate::http_api::errors::ApiError;
 
 pub const TOKEN_ENV: &str = "WALLVISION_RESTART_TOKEN";
 pub const LEGACY_TOKEN_ENV: &str = "VIEWPIE_RESTART_TOKEN";
+const SESSION_COOKIE: &str = "wallvision_session";
+const PASSWORD_ITERATIONS: usize = 600_000;
+const SESSION_TTL: Duration = Duration::from_secs(12 * 60 * 60);
+
+static SESSIONS: LazyLock<Mutex<HashMap<String, Instant>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+static LOGIN_ATTEMPTS: LazyLock<Mutex<Vec<Instant>>> =
+    LazyLock::new(|| Mutex::new(Vec::new()));
+static SETUP_LOCK: LazyLock<AsyncMutex<()>> = LazyLock::new(|| AsyncMutex::new(()));
+
+#[derive(Debug, Serialize, Deserialize)]
+struct PasswordRecord {
+    version: u8,
+    iterations: usize,
+    salt: String,
+    hash: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct PasswordRequest {
+    pub password: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct AuthStatus {
+    pub configured: bool,
+}
+
+fn auth_file() -> PathBuf {
+    std::env::var_os("WALLVISION_AUTH_FILE")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("/etc/wallvision/auth.json"))
+}
 
 fn restart_token() -> Option<String> {
     std::env::var(TOKEN_ENV)
@@ -22,56 +69,264 @@ pub fn token_configured() -> bool {
     restart_token().is_some_and(|value| !value.trim().is_empty())
 }
 
-pub fn authorize(headers: &HeaderMap) -> Result<(), ApiError> {
-    let expected = restart_token().unwrap_or_default();
-    if expected.trim().is_empty() {
-        return Err(ApiError::Unavailable(
-            "API token is not configured on the WallVision service".into(),
-        ));
+fn read_password_record() -> Result<Option<PasswordRecord>, String> {
+    let path = auth_file();
+    match fs::read(&path) {
+        Ok(bytes) => serde_json::from_slice(&bytes)
+            .map(Some)
+            .map_err(|error| format!("invalid master-password file: {error}")),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(format!("cannot read master-password file: {error}")),
     }
-    let supplied = headers
-        .get(AUTHORIZATION)
-        .and_then(|value| value.to_str().ok())
-        .and_then(|value| value.strip_prefix("Bearer "))
-        .unwrap_or("");
-    if !constant_time_eq(expected.trim().as_bytes(), supplied.as_bytes()) {
-        return Err(ApiError::Unauthorized);
+}
+
+fn derive_password_hash(password: &str, salt: &[u8], iterations: usize) -> Result<Vec<u8>, String> {
+    let mut output = vec![0u8; 32];
+    pkcs5::pbkdf2_hmac(
+        password.as_bytes(),
+        salt,
+        iterations,
+        MessageDigest::sha256(),
+        &mut output,
+    )
+    .map_err(|error| format!("password KDF failed: {error}"))?;
+    Ok(output)
+}
+
+fn hex_encode(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+fn hex_decode(value: &str) -> Result<Vec<u8>, String> {
+    if value.len() % 2 != 0 {
+        return Err("invalid hex value".into());
+    }
+    (0..value.len())
+        .step_by(2)
+        .map(|index| u8::from_str_radix(&value[index..index + 2], 16).map_err(|_| "invalid hex value".into()))
+        .collect()
+}
+
+fn write_password_record(record: &PasswordRecord) -> Result<(), String> {
+    let path = auth_file();
+    let parent = path.parent().unwrap_or_else(|| std::path::Path::new("/etc/wallvision"));
+    fs::create_dir_all(parent).map_err(|error| format!("cannot create auth directory: {error}"))?;
+    let temporary = parent.join(format!(".auth.{}.tmp", uuid::Uuid::new_v4()));
+    let bytes = serde_json::to_vec(record).map_err(|error| error.to_string())?;
+    let result = (|| -> std::io::Result<()> {
+        let mut options = OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        let mut file = options.open(&temporary)?;
+        file.write_all(&bytes)?;
+        file.sync_all()?;
+        drop(file);
+        fs::rename(&temporary, &path)?;
+        Ok(())
+    })();
+    if let Err(error) = result {
+        let _ = fs::remove_file(&temporary);
+        return Err(format!("cannot save master-password file: {error}"));
     }
     Ok(())
 }
 
-/// Only the static Manager shell is public. Every data/action route remains
-/// under /api and must pass Bearer-token authorization.
-fn is_public_manager_asset(method: &Method, path: &str) -> bool {
-    method == Method::GET
-        && matches!(
-            path,
-            "/manager" | "/manager/" | "/manager/assets/app.js" | "/manager/assets/app.css"
-        )
+fn make_session() -> String {
+    let token = uuid::Uuid::new_v4().simple().to_string()
+        + &uuid::Uuid::new_v4().simple().to_string();
+    let mut sessions = SESSIONS.lock().expect("session mutex poisoned");
+    sessions.retain(|_, expiry| *expiry > Instant::now());
+    sessions.insert(token.clone(), Instant::now() + SESSION_TTL);
+    token
 }
 
-pub async fn require_api_token(request: Request<Body>, next: Next) -> Response {
-    if is_public_manager_asset(request.method(), request.uri().path()) {
-        return next.run(request).await;
-    }
-    match authorize(request.headers()) {
-        Ok(()) => next.run(request).await,
-        Err(error) => error.into_response(),
+fn session_from_headers(headers: &HeaderMap) -> Option<String> {
+    let cookies = headers.get(COOKIE)?.to_str().ok()?;
+    cookies.split(';').find_map(|cookie| {
+        let (name, value) = cookie.trim().split_once('=')?;
+        (name == SESSION_COOKIE && !value.is_empty()).then(|| value.to_string())
+    })
+}
+
+fn valid_session(headers: &HeaderMap) -> bool {
+    let Some(token) = session_from_headers(headers) else {
+        return false;
+    };
+    let mut sessions = SESSIONS.lock().expect("session mutex poisoned");
+    sessions.retain(|_, expiry| *expiry > Instant::now());
+    sessions.contains_key(&token)
+}
+
+fn cookie_header(token: &str, request: &Request<Body>) -> String {
+    let secure = request.headers().get(ORIGIN)
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|origin| origin.starts_with("https://"));
+    format!(
+        "{SESSION_COOKIE}={token}; HttpOnly; SameSite=Strict; Path=/; Max-Age={}{}",
+        SESSION_TTL.as_secs(),
+        if secure { "; Secure" } else { "" }
+    )
+}
+
+fn clear_session(headers: &HeaderMap) {
+    if let Some(token) = session_from_headers(headers) {
+        SESSIONS.lock().expect("session mutex poisoned").remove(&token);
     }
 }
 
 fn constant_time_eq(expected: &[u8], supplied: &[u8]) -> bool {
     let mut difference = expected.len() ^ supplied.len();
     for index in 0..expected.len().max(supplied.len()) {
-        difference |=
-            usize::from(*expected.get(index).unwrap_or(&0) ^ *supplied.get(index).unwrap_or(&0));
+        difference |= usize::from(*expected.get(index).unwrap_or(&0) ^ *supplied.get(index).unwrap_or(&0));
     }
     difference == 0
 }
 
+fn bearer_authorized(headers: &HeaderMap) -> bool {
+    let expected = restart_token().unwrap_or_default();
+    if expected.trim().is_empty() {
+        return false;
+    }
+    let supplied = headers.get(AUTHORIZATION)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.strip_prefix("Bearer "))
+        .unwrap_or("");
+    constant_time_eq(expected.trim().as_bytes(), supplied.as_bytes())
+}
+
+fn origin_is_same_origin(headers: &HeaderMap) -> bool {
+    let Some(origin) = headers.get(ORIGIN).and_then(|value| value.to_str().ok()) else {
+        return true;
+    };
+    let Some(host) = headers.get(HOST).and_then(|value| value.to_str().ok()) else {
+        return false;
+    };
+    origin.strip_prefix("http://").or_else(|| origin.strip_prefix("https://"))
+        .is_some_and(|origin_host| origin_host.eq_ignore_ascii_case(host))
+}
+
+fn public_manager_asset(method: &Method, path: &str) -> bool {
+    method == Method::GET
+        && matches!(path, "/manager" | "/manager/" | "/manager/assets/app.js" | "/manager/assets/app.css")
+}
+
+fn public_auth_route(method: &Method, path: &str) -> bool {
+    (method == Method::GET && path == "/api/auth/status")
+        || (method == Method::POST && path == "/api/auth/login")
+        || (method == Method::POST && path == "/api/auth/logout")
+}
+
+pub async fn auth_status() -> Json<AuthStatus> {
+    Json(AuthStatus { configured: matches!(read_password_record(), Ok(Some(_))) })
+}
+
+pub async fn setup_master_password(
+    request: Request<Body>,
+    Json(input): Json<PasswordRequest>,
+) -> Result<Response, ApiError> {
+    if input.password.len() < 12 || input.password.len() > 1024 {
+        return Err(ApiError::bad_request("master password must contain 12-1024 bytes"));
+    }
+    let _guard = SETUP_LOCK.lock().await;
+    if read_password_record().map_err(ApiError::Internal)?.is_some() {
+        return Err(ApiError::conflict("master password is already configured"));
+    }
+    let mut salt = [0u8; 16];
+    rand_bytes(&mut salt).map_err(|error| ApiError::Internal(error.to_string()))?;
+    let hash = derive_password_hash(&input.password, &salt, PASSWORD_ITERATIONS)
+        .map_err(ApiError::Internal)?;
+    let record = PasswordRecord {
+        version: 1,
+        iterations: PASSWORD_ITERATIONS,
+        salt: hex_encode(&salt),
+        hash: hex_encode(&hash),
+    };
+    write_password_record(&record).map_err(ApiError::Internal)?;
+    let token = make_session();
+    let mut response = (StatusCode::OK, Json(serde_json::json!({"ok": true}))).into_response();
+    response.headers_mut().insert(SET_COOKIE, cookie_header(&token, &request).parse().unwrap());
+    Ok(response)
+}
+
+pub async fn login(
+    request: Request<Body>,
+    Json(input): Json<PasswordRequest>,
+) -> Result<Response, ApiError> {
+    if input.password.len() > 1024 {
+        return Err(ApiError::Unauthorized);
+    }
+    {
+        let mut attempts = LOGIN_ATTEMPTS.lock().expect("login rate-limit mutex poisoned");
+        attempts.retain(|attempt| attempt.elapsed() < Duration::from_secs(60));
+        if attempts.len() >= 10 {
+            return Ok((StatusCode::TOO_MANY_REQUESTS, Json(serde_json::json!({"error":"too many login attempts"}))).into_response());
+        }
+        attempts.push(Instant::now());
+    }
+    let record = read_password_record()
+        .map_err(ApiError::Internal)?
+        .ok_or_else(|| ApiError::Unavailable("master password has not been configured".into()))?;
+    let salt = hex_decode(&record.salt).map_err(ApiError::Internal)?;
+    let expected = hex_decode(&record.hash).map_err(ApiError::Internal)?;
+    let password = input.password;
+    let iterations = record.iterations;
+    let actual = tokio::task::spawn_blocking(move || derive_password_hash(&password, &salt, iterations))
+        .await
+        .map_err(|error| ApiError::Internal(error.to_string()))?
+        .map_err(ApiError::Internal)?;
+    if !constant_time_eq(&expected, &actual) {
+        return Err(ApiError::Unauthorized);
+    }
+    LOGIN_ATTEMPTS.lock().expect("login rate-limit mutex poisoned").clear();
+    let token = make_session();
+    let mut response = (StatusCode::OK, Json(serde_json::json!({"ok": true}))).into_response();
+    response.headers_mut().insert(SET_COOKIE, cookie_header(&token, &request).parse().unwrap());
+    Ok(response)
+}
+
+pub async fn logout(headers: HeaderMap) -> Response {
+    clear_session(&headers);
+    let mut response = (StatusCode::OK, Json(serde_json::json!({"ok": true}))).into_response();
+    response.headers_mut().insert(
+        SET_COOKIE,
+        format!("{SESSION_COOKIE}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0").parse().unwrap(),
+    );
+    response
+}
+
+pub async fn require_api_token(request: Request<Body>, next: Next) -> Response {
+    let method = request.method().clone();
+    let path = request.uri().path().to_string();
+    if public_manager_asset(&method, &path) || public_auth_route(&method, &path) {
+        return next.run(request).await;
+    }
+    if method != Method::GET && !origin_is_same_origin(request.headers()) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    // One-time setup is bootstrapped by the root-only service token. Once
+    // configured, browser sessions are used; the bearer token remains for CLI
+    // and existing Home Assistant clients.
+    if method == Method::POST && path == "/api/auth/setup" {
+        return if bearer_authorized(request.headers()) {
+            next.run(request).await
+        } else {
+            ApiError::Unauthorized.into_response()
+        };
+    }
+    if bearer_authorized(request.headers()) || valid_session(request.headers()) {
+        next.run(request).await
+    } else {
+        ApiError::Unauthorized.into_response()
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{constant_time_eq, is_public_manager_asset};
+    use super::{constant_time_eq, hex_decode, hex_encode, public_auth_route, public_manager_asset};
     use axum::http::Method;
 
     #[test]
@@ -83,17 +338,25 @@ mod tests {
     }
 
     #[test]
+    fn hex_encoding_round_trips() {
+        let value = [0u8, 1, 15, 16, 127, 255];
+        assert_eq!(hex_decode(&hex_encode(&value)).unwrap(), value);
+    }
+
+    #[test]
     fn only_static_manager_get_routes_are_public() {
-        assert!(is_public_manager_asset(&Method::GET, "/manager"));
-        assert!(is_public_manager_asset(
-            &Method::GET,
-            "/manager/assets/app.js"
-        ));
-        assert!(!is_public_manager_asset(&Method::POST, "/manager"));
-        assert!(!is_public_manager_asset(&Method::GET, "/api/status"));
-        assert!(!is_public_manager_asset(
-            &Method::GET,
-            "/manager/api/config"
-        ));
+        assert!(public_manager_asset(&Method::GET, "/manager"));
+        assert!(public_manager_asset(&Method::GET, "/manager/assets/app.js"));
+        assert!(!public_manager_asset(&Method::POST, "/manager"));
+        assert!(!public_manager_asset(&Method::GET, "/api/status"));
+        assert!(!public_manager_asset(&Method::GET, "/manager/api/config"));
+    }
+
+    #[test]
+    fn only_login_and_status_auth_routes_are_public() {
+        assert!(public_auth_route(&Method::GET, "/api/auth/status"));
+        assert!(public_auth_route(&Method::POST, "/api/auth/login"));
+        assert!(!public_auth_route(&Method::POST, "/api/auth/setup"));
+        assert!(!public_auth_route(&Method::GET, "/api/status"));
     }
 }
