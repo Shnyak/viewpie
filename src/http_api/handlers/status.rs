@@ -34,6 +34,53 @@ fn format_uptime(seconds: i64) -> String {
     }
 }
 
+/// Parse Linux /proc/meminfo and return total and available memory in bytes.
+fn parse_memory_bytes(raw: &str) -> Option<(u64, u64)> {
+    fn kib_value(raw: &str, key: &str) -> Option<u64> {
+        raw.lines().find_map(|line| {
+            let (name, value) = line.split_once(':')?;
+            if name != key {
+                return None;
+            }
+            let mut fields = value.split_whitespace();
+            let amount = fields.next()?.parse::<u64>().ok()?;
+            match fields.next() {
+                Some("kB") => amount.checked_mul(1024),
+                None => Some(amount),
+                _ => None,
+            }
+        })
+    }
+
+    let total = kib_value(raw, "MemTotal")?;
+    let available = kib_value(raw, "MemAvailable")?.min(total);
+    (total > 0).then_some((total, available))
+}
+
+fn read_memory_bytes(path: Option<&str>) -> Option<(u64, u64)> {
+    let raw = std::fs::read_to_string(path.unwrap_or("/proc/meminfo")).ok()?;
+    parse_memory_bytes(&raw)
+}
+
+/// Return total and unprivileged-available bytes on the root filesystem.
+fn read_root_storage_bytes(path: Option<&str>) -> Option<(u64, u64)> {
+    let path = std::ffi::CString::new(path.unwrap_or("/")).ok()?;
+    let mut stats = std::mem::MaybeUninit::<libc::statvfs>::uninit();
+    // SAFETY: statvfs initializes the supplied structure on success.
+    let result = unsafe { libc::statvfs(path.as_ptr(), stats.as_mut_ptr()) };
+    if result != 0 {
+        return None;
+    }
+    // SAFETY: the successful statvfs call initialized the structure.
+    let stats = unsafe { stats.assume_init() };
+    let block_size = stats.f_frsize as u64;
+    let total = (stats.f_blocks as u64).saturating_mul(block_size);
+    let available = (stats.f_bavail as u64)
+        .saturating_mul(block_size)
+        .min(total);
+    (total > 0).then_some((total, available))
+}
+
 pub async fn status(State(state): State<AppState>) -> Result<Json<StatusResponse>, ApiError> {
     let wall = state.wall_state.read().await;
     let settings = state.settings.read().await;
@@ -92,15 +139,22 @@ pub async fn status(State(state): State<AppState>) -> Result<Json<StatusResponse
     let uptime_seconds = chrono::Utc::now()
         .signed_duration_since(state.uptime_started)
         .num_seconds();
-    let (cpu_temp_c, cpu_load_percent, load_average_1m) = tokio::task::spawn_blocking(|| {
-        (
-            crate::http_api::state::read_cpu_temp(None),
-            crate::http_api::state::read_cpu_load_percent(None),
-            crate::http_api::state::read_load_average_1m(None),
-        )
-    })
-    .await
-    .unwrap_or((None, None, None));
+    let (cpu_temp_c, cpu_load_percent, load_average_1m, memory_bytes, root_storage_bytes) =
+        tokio::task::spawn_blocking(|| {
+            (
+                crate::http_api::state::read_cpu_temp(None),
+                crate::http_api::state::read_cpu_load_percent(None),
+                crate::http_api::state::read_load_average_1m(None),
+                read_memory_bytes(None),
+                read_root_storage_bytes(None),
+            )
+        })
+        .await
+        .unwrap_or((None, None, None, None, None));
+    let (memory_total_bytes, memory_available_bytes) =
+        memory_bytes.map_or((None, None), |(total, available)| (Some(total), Some(available)));
+    let (root_storage_total_bytes, root_storage_available_bytes) = root_storage_bytes
+        .map_or((None, None), |(total, available)| (Some(total), Some(available)));
 
     Ok(Json(StatusResponse {
         software_version: env!("CARGO_PKG_VERSION"),
@@ -119,6 +173,10 @@ pub async fn status(State(state): State<AppState>) -> Result<Json<StatusResponse
         cpu_temp_c,
         cpu_load_percent,
         load_average_1m,
+        memory_total_bytes,
+        memory_available_bytes,
+        root_storage_total_bytes,
+        root_storage_available_bytes,
         restart_available: restart_available(),
         active_streams,
         panels_count,
@@ -128,7 +186,7 @@ pub async fn status(State(state): State<AppState>) -> Result<Json<StatusResponse
 
 #[cfg(test)]
 mod tests {
-    use super::{format_build_date, format_uptime};
+    use super::{format_build_date, format_uptime, parse_memory_bytes, read_root_storage_bytes};
 
     #[test]
     fn build_date_uses_day_month_short_year_and_time() {
@@ -136,6 +194,29 @@ mod tests {
             format_build_date("2026-11-11T16:37:16+03:00"),
             "11.11.26 16:37:16"
         );
+    }
+
+    #[test]
+    fn memory_parser_reports_total_and_available_bytes() {
+        let raw = "MemTotal:       1024000 kB\\nMemFree:         100000 kB\\nMemAvailable:    512000 kB\\n";
+        assert_eq!(parse_memory_bytes(raw), Some((1_048_576_000, 524_288_000)));
+    }
+
+    #[test]
+    fn memory_parser_rejects_missing_or_invalid_values() {
+        assert_eq!(parse_memory_bytes("MemTotal: 1024 kB\\n"), None);
+        assert_eq!(
+            parse_memory_bytes("MemTotal: invalid kB\\nMemAvailable: 1 kB\\n"),
+            None
+        );
+    }
+
+    #[test]
+    fn root_storage_reports_available_space_without_exceeding_total() {
+        let (total, available) = read_root_storage_bytes(Some("/")).unwrap();
+        assert!(total > 0);
+        assert!(available <= total);
+        assert_eq!(read_root_storage_bytes(Some("/path/that/does/not/exist")), None);
     }
 
     #[test]
