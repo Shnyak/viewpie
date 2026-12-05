@@ -54,7 +54,16 @@ jobs:
           sudo apt-get update -o Acquire::Retries=2 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30
           sudo apt-get install -y --no-install-recommends \
             pkg-config libavcodec-dev libavformat-dev libavutil-dev \
-            libclang-dev clang
+            libclang-dev libssl-dev clang
+      - name: Validate package helpers and manager assets
+        run: |
+          python3 -m py_compile debian/wallvision-update-helper.py debian/wallvision-network-helper.py
+          python3 -m unittest tests/test_update_helper.py tests/test_network_helper.py tests/test_debian_package.py
+          sh -n debian/postinst
+          sh -n debian/postrm
+          sh -n debian/prerm
+          sh -n scripts/build-deb.sh
+          node --check web/manager/app.js
       # Panel-manager tests share process-wide singleton state. Keep the
       # release gate consistent with ci.yml so parallel test execution cannot
       # make the result nondeterministic.
@@ -62,6 +71,8 @@ jobs:
         run: cargo test --locked -- --test-threads=1
       - name: Run native-pipeline unit tests serially
         run: cargo test --locked --features native-pipeline --lib -- --test-threads=1
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets
 
   deb:
     needs: test
