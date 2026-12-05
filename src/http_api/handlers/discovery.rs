@@ -631,7 +631,7 @@ fn valid_discovery_interface(value: &str) -> bool {
 async fn interface_ipv4_address(interface: &str) -> Result<(Ipv4Addr, Ipv4Cidr), ApiError> {
     let output = tokio::time::timeout(
         Duration::from_secs(3),
-        Command::new("ip")
+        Command::new("/usr/sbin/ip")
             .args(["-4", "-o", "addr", "show", "dev", interface])
             .stdin(Stdio::null())
             .stdout(Stdio::piped())

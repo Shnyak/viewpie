@@ -20,6 +20,8 @@ const COMMAND_TIMEOUT: Duration = Duration::from_secs(4);
 const SCAN_TIMEOUT: Duration = Duration::from_secs(10);
 const OUTPUT_LIMIT: usize = 64 * 1024;
 const NETWORK_BROKER_SOCKET: &str = "/run/wallvision-network.sock";
+const NMCLI_BIN: &str = "/usr/bin/nmcli";
+const IP_BIN: &str = "/usr/sbin/ip";
 
 #[derive(Debug, Serialize)]
 pub struct NetworkStatus {
@@ -338,9 +340,11 @@ fn inventory_has_wifi_interface(inventory: &str, selected: &str) -> bool {
 }
 
 async fn run_nmcli(args: &[&str], limit: Duration) -> Result<String, String> {
-    let mut command = Command::new("nmcli");
+    let mut command = Command::new(NMCLI_BIN);
     command
         .args(args)
+        .env("LC_ALL", "C")
+        .env("LANG", "C")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -666,7 +670,7 @@ async fn interface_routes(interface: &str) -> Vec<NetworkRoute> {
         ("IPv4", vec!["-j", "route", "show", "table", "all", "dev", interface]),
         ("IPv6", vec!["-6", "-j", "route", "show", "table", "all", "dev", interface]),
     ] {
-        let mut command = Command::new("ip");
+        let mut command = Command::new(IP_BIN);
         command.args(args).stdin(Stdio::null()).stdout(Stdio::piped())
             .stderr(Stdio::null()).kill_on_drop(true);
         let output = match timeout(COMMAND_TIMEOUT, command.output()).await {
