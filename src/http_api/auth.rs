@@ -197,13 +197,12 @@ fn constant_time_eq(expected: &[u8], supplied: &[u8]) -> bool {
 /// Authorize privileged local maintenance requests from the same-origin Manager,
 /// or API clients carrying the private service Bearer token.
 fn same_origin_browser_request(headers: &HeaderMap) -> bool {
-    headers.contains_key(ORIGIN)
-        && headers.contains_key(HOST)
-        && origin_is_same_origin(headers)
+    headers.contains_key(ORIGIN) && headers.contains_key(HOST) && origin_is_same_origin(headers)
 }
 
 pub fn authorize(headers: &HeaderMap) -> Result<(), ApiError> {
-    if bearer_authorized(headers) || valid_session(headers) || same_origin_browser_request(headers) {
+    if bearer_authorized(headers) || valid_session(headers) || same_origin_browser_request(headers)
+    {
         Ok(())
     } else {
         Err(ApiError::Unauthorized)
@@ -464,7 +463,10 @@ mod tests {
         assert!(camera_write_route(&Method::PUT, "/api/cameras/front"));
         assert!(camera_write_route(&Method::DELETE, "/api/cameras/front"));
         assert!(!camera_write_route(&Method::GET, "/api/cameras"));
-        assert!(!camera_write_route(&Method::POST, "/api/cameras/front/test"));
+        assert!(!camera_write_route(
+            &Method::POST,
+            "/api/cameras/front/test"
+        ));
         assert!(!camera_write_route(&Method::POST, "/api/panels"));
         assert!(!camera_write_route(&Method::PUT, "/api/settings"));
     }
