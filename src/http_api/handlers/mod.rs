@@ -6,6 +6,7 @@
 
 pub mod cameras;
 pub mod control;
+pub mod discovery;
 pub mod panels;
 pub mod restart;
 pub mod settings;

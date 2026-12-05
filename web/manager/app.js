@@ -260,6 +260,28 @@
     try { await api("/api/settings", { method: "PUT", body: JSON.stringify(patch) }); $("settings-message").textContent = "Настройки сохранены."; toast("Настройки сохранены."); }
     catch (e) { $("settings-message").textContent = e.message; }
   });
+  $("discover-onvif").addEventListener("click", async function () {
+    var button = $("discover-onvif");
+    button.disabled = true;
+    $("discovery-status").textContent = "Отправляю ONVIF WS-Discovery probe (до 8 секунд)…";
+    $("discovery-list").textContent = "";
+    try {
+      var subnet = $("discovery-subnet").value.trim();
+      var result = await api("/api/discovery/onvif", {
+        method: "POST",
+        body: JSON.stringify({ subnet: subnet || null, timeout_ms: 3000 })
+      });
+      $("discovery-status").textContent = "Проверено за " + result.elapsed_ms + " мс. Найдено устройств: " + result.devices.length + ".";
+      $("discovery-list").innerHTML = result.devices.map(function (device) {
+        return '<article class="list-item"><div><strong>' + escapeHtml(device.host) + '</strong><small>' +
+          escapeHtml(device.types || "ONVIF device") + '</small><small>' +
+          escapeHtml(device.scopes || "Описание устройства не предоставлено") + '</small><small>' +
+          device.xaddrs.map(escapeHtml).join("<br>") + '</small></div><span class="status-pill">Обнаружено</span></article>';
+      }).join("") || '<p class="muted">Устройства не ответили. Проверьте multicast, VLAN и межсетевой экран.</p>';
+    } catch (error) {
+      $("discovery-status").textContent = error.message || String(error);
+    } finally { button.disabled = false; }
+  });
   $("panel-add-toggle").addEventListener("click", function () {
     editingPanel = null;
     $("panel-form").reset();
