@@ -169,6 +169,8 @@ async function main() {
     );
 
     // Query-string credentials are masked in the editor and retained on an unchanged edit.
+    // The panel editor is a separate tab, so return to Cameras before opening its edit control.
+    await page.locator('[data-tab="cameras"]').click();
     await page.locator('button.camera-edit[data-name="browser_cam"]').click();
     await waitFor(
       page,
