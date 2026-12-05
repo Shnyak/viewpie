@@ -14,7 +14,7 @@
 ## Текущий статус (проверено 2026-12-05)
 - Основной репозиторий: [Shnyak/wallvision](https://github.com/Shnyak/wallvision), ветка `feature/web-manager-matter`.
 - Основной PR: [#68](https://github.com/Shnyak/wallvision/pull/68), открыт, Draft, не слит.
-- Текущий branch HEAD: `858e265dba142a254fb42c32771d0ee93b6cfe1f` (последняя проверка 2026-12-05).
+- Текущий branch HEAD: `51759b9bb0929e6791c16f6daa130b752ebb5cd2` (последняя проверка 2026-12-05).
 - Сетевой блок уже опубликован в рабочей ветке; незавершёнными остаются CI, security audit и hardware acceptance.
 - CI для HEAD `858e265d`: [push run 47544029565](https://github.com/Shnyak/wallvision/actions/runs/47544029565) — SUCCESS. Unit tests, native-pipeline tests, FFmpeg/DRM renderer compile, cargo fmt --check и cargo clippy --locked --all-targets прошли; package build skipped согласно политике. PR run для этого HEAD отдельно не подтверждён; аппаратные проверки не проводились.
 - Спецификация сетевого менеджера находится в `docs/NETWORK_MANAGER.md`; её реализация опубликована в рабочей ветке.
@@ -173,3 +173,6 @@
 
 
 2026-12-05T16:50:42.210Z — DONE — CI для hardened credential key loader: [commit 858e265d](https://github.com/Shnyak/wallvision/commit/858e265dba142a254fb42c32771d0ee93b6cfe1f), [push run 47544029565](https://github.com/Shnyak/wallvision/actions/runs/47544029565) SUCCESS — зависимости, installer helper, embedded JS, Rust tests, native pipeline, FFmpeg/DRM compile, fmt и clippy прошли; package build skipped. API/log audit: RTSP credentials маскируются в CameraDto; probe error/log path не включает URL. Backup/restore не реализован; hardware/browser acceptance не проводились.
+
+
+2026-12-05T16:5x:00Z — REQUIREMENT CLARIFIED — master password is only an authorization gate for camera configuration changes; it must not gate normal Web Manager viewing, video wall startup, RTSP decryption, stream reconnects or reboot recovery. The daemon must unlock the device-local vault key automatically at boot. Issue #73 updated to reflect this boundary. Next implementation work: remove global browser login requirement and enforce a short-lived authenticated session only on camera configuration mutations; preserve private service Bearer token for internal/legacy clients.
