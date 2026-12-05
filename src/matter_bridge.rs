@@ -133,11 +133,9 @@ impl MatterCoreAdapter {
             return self.select_panel(panel_id).await;
         }
 
-        if self.state.manager.active_id().await == panel_id {
-            return Err(BridgeError::ActivePanelCannotBeDisabled);
-        }
+        let active_panel = self.state.manager.active_id().await;
+        ensure_panel_can_be_disabled(panel_id, &active_panel)
 
-        Ok(())
     }
 
     /// Control the physical display without changing the selected panel.
@@ -173,9 +171,29 @@ impl MatterCoreAdapter {
     }
 }
 
+fn ensure_panel_can_be_disabled(
+    panel_id: &str,
+    active_panel: &str,
+) -> Result<(), BridgeError> {
+    if panel_id == active_panel {
+        Err(BridgeError::ActivePanelCannotBeDisabled)
+    } else {
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn active_panel_cannot_be_disabled_without_selecting_a_replacement() {
+        assert!(matches!(
+            ensure_panel_can_be_disabled("yard", "yard"),
+            Err(BridgeError::ActivePanelCannotBeDisabled)
+        ));
+        assert!(ensure_panel_can_be_disabled("garage", "yard").is_ok());
+    }
 
     #[test]
     fn endpoint_id_ranges_do_not_overlap() {
