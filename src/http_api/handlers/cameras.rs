@@ -1,5 +1,4 @@
 // This file contains modifications generated with assistance from Qwen AI
-// Original project: https://github.com/snoack/viewpie
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Camera (feed) CRUD + connectivity test endpoints.
@@ -366,7 +365,7 @@ async fn probe_rtsp(url: &str) -> Result<(), String> {
 
     let cseq = uuid::Uuid::new_v4().simple().to_string()[..8].to_string();
     let packet =
-        format!("OPTIONS {req_url} RTSP/1.0\r\nCSeq: {cseq}\r\nUser-Agent: viewpie-fork\r\n\r\n");
+        format!("OPTIONS {req_url} RTSP/1.0\r\nCSeq: {cseq}\r\nUser-Agent: WallVision\r\n\r\n");
     sock.write_all(packet.as_bytes())
         .await
         .map_err(|e| format!("write failed: {e}"))?;

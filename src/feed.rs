@@ -1,5 +1,4 @@
 // This file contains modifications generated with assistance from Qwen AI
-// Original project: https://github.com/snoack/viewpie
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! RTSP feed management with **reference-counted decoders**.
@@ -24,7 +23,7 @@ use crate::config::FeedConfig;
 /// frames released, KMS plane removed by the wall renderer).
 ///
 /// On ARM targets this wraps the FFmpeg/GStreamer hardware decoder of the
-/// original viewpie; in headless/test mode it simulates a decoder so the
+/// upstream implementation; in headless/test mode it simulates a decoder so the
 /// full lifecycle can be exercised without hardware.
 #[derive(Clone, Debug)]
 pub struct DecoderHandle {
@@ -50,7 +49,7 @@ impl DecoderHandle {
 
     /// Gracefully stop the decoder. Idempotent.
     ///
-    /// Steps (mirroring the original viewpie teardown):
+    /// Steps (mirroring the upstream implementation teardown):
     /// 1. wait for the last decoded frame,
     /// 2. close the RTSP session (TEARDOWN),
     /// 3. free dmabuf buffers,
