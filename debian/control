@@ -20,6 +20,7 @@ Build-Depends: debhelper-compat (= 13),
                libavformat-dev,
                libavutil-dev,
                libclang-dev,
+               libssl-dev,
                clang
 
 Package: wallvision
