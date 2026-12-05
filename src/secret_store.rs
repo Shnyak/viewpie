@@ -239,7 +239,7 @@ pub(crate) fn encrypt_backup(
     use openssl::hash::MessageDigest;
     use openssl::pkcs5::pbkdf2_hmac;
 
-    if passphrase.len() < 12 || plaintext.len() > MAX_BACKUP_SIZE {
+    if !(12..=1024).contains(&passphrase.len()) || plaintext.len() > MAX_BACKUP_SIZE {
         return Err(openssl::error::ErrorStack::get());
     }
 
@@ -285,7 +285,7 @@ pub(crate) fn decrypt_backup(
     use openssl::pkcs5::pbkdf2_hmac;
 
     let header_len = BACKUP_MAGIC.len() + BACKUP_SALT_LEN + NONCE_LEN + TAG_LEN;
-    if passphrase.len() < 12
+    if !(12..=1024).contains(&passphrase.len())
         || backup.len() < header_len
         || backup.len() > MAX_BACKUP_SIZE + header_len
         || &backup[..BACKUP_MAGIC.len()] != BACKUP_MAGIC
