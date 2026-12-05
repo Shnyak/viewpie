@@ -541,7 +541,7 @@ pub struct NetworkApplyRequest {
     pub autoconnect_priority: Option<i32>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Serialize)]
 pub struct NetworkApplyResponse {
     pub transaction_id: String,
     pub token: String,
@@ -549,13 +549,13 @@ pub struct NetworkApplyResponse {
     pub interface: String,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Serialize)]
 pub struct NetworkConfirmResponse {
     pub confirmed: bool,
     pub interface: String,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Serialize)]
 pub struct NetworkRollbackResponse {
     pub rolled_back: bool,
     pub interface: Option<String>,
@@ -722,7 +722,7 @@ pub struct NetworkProfilePriorityRequest {
     pub priority: i32,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Serialize)]
 pub struct NetworkSavedProfile {
     pub uuid: String,
     pub name: String,
@@ -733,12 +733,12 @@ pub struct NetworkSavedProfile {
     pub priority: i32,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Serialize)]
 pub struct NetworkProfilesResponse {
     pub profiles: Vec<NetworkSavedProfile>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Serialize)]
 pub struct NetworkProfileUpdateResponse {
     pub updated: Option<bool>,
     pub deleted: Option<bool>,
@@ -792,7 +792,7 @@ pub struct NetworkForwardingRequest {
     pub destination_port: u16,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Serialize)]
 pub struct NetworkForwardingRule {
     pub id: String,
     pub ingress_interface: String,
@@ -807,12 +807,12 @@ pub struct NetworkForwardingRule {
     pub destination_port: u16,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Serialize)]
 pub struct NetworkForwardingListResponse {
     pub rules: Vec<NetworkForwardingRule>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Serialize)]
 pub struct NetworkForwardingCreateResponse {
     pub rule: NetworkForwardingRule,
     pub confirmation_token: String,
@@ -823,13 +823,13 @@ pub struct NetworkForwardingConfirmRequest {
     pub token: String,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Serialize)]
 pub struct NetworkForwardingConfirmResponse {
     pub confirmed: bool,
     pub rule_id: String,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Serialize)]
 pub struct NetworkForwardingDeleteResponse {
     pub deleted: bool,
     pub rule_id: String,
