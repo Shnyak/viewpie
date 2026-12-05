@@ -366,11 +366,15 @@ pub async fn logout(headers: HeaderMap) -> Response {
 pub async fn require_api_token(request: Request<Body>, next: Next) -> Response {
     let method = request.method().clone();
     let path = request.uri().path().to_string();
-    if public_manager_asset(&method, &path) || public_auth_route(&method, &path) {
-        return next.run(request).await;
-    }
+    // Apply the same-origin check before public auth routes as well. In
+    // particular, logout must not be triggerable cross-site (login CSRF and
+    // setup confusion are also avoided by treating every state-changing POST
+    // consistently).
     if method != Method::GET && !origin_is_same_origin(request.headers()) {
         return StatusCode::FORBIDDEN.into_response();
+    }
+    if public_manager_asset(&method, &path) || public_auth_route(&method, &path) {
+        return next.run(request).await;
     }
     // One-time setup is bootstrapped by the root-only service token. Once
     // configured, browser sessions are used; the bearer token remains for CLI
