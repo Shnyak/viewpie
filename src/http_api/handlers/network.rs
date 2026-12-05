@@ -154,6 +154,22 @@ pub async fn status() -> Result<Json<NetworkStatus>, ApiError> {
         }
     }
 
+    // Always report both expected Raspberry Pi interfaces, including missing hardware.
+    for (interface, kind) in [("eth0", "ethernet"), ("wlan0", "wifi")] {
+        if !devices.iter().any(|device| device.interface == interface) {
+            devices.push(NetworkDevice {
+                interface: interface.into(),
+                kind: kind.into(),
+                state: "не обнаружен".into(),
+                connection: None,
+                ssid: None,
+                addresses: Vec::new(),
+                gateway: None,
+            });
+        }
+    }
+    devices.sort_by(|left, right| left.interface.cmp(&right.interface));
+
     Ok(Json(NetworkStatus {
         available: true,
         devices,
