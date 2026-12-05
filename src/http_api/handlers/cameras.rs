@@ -347,8 +347,10 @@ fn restore_masked_credentials(incoming: &str, previous: &str) -> String {
         .split_once('#')
         .map_or(previous_query_and_fragment, |(query, _)| query);
 
-    let mut previous_secrets: std::collections::HashMap<String, std::collections::VecDeque<String>> =
-        std::collections::HashMap::new();
+    let mut previous_secrets: std::collections::HashMap<
+        String,
+        std::collections::VecDeque<String>,
+    > = std::collections::HashMap::new();
     for pair in previous_query.split('&') {
         if let Some((key, value)) = pair.split_once('=') {
             if is_sensitive_query_key(key) {
@@ -485,6 +487,13 @@ mod tests {
                 "rtsp://10.0.0.5/stream?username=viewer&password=secret&channel=1"
             ),
             "rtsp://10.0.0.6/stream?username=viewer&password=secret&channel=2"
+        );
+        assert_eq!(
+            restore_masked_credentials(
+                "rtsp://••••••@10.0.0.6/stream?username=••••••&password=••••••",
+                "rtsp://viewer:secret@10.0.0.5/stream?username=viewer&password=secret"
+            ),
+            "rtsp://viewer:secret@10.0.0.6/stream?username=viewer&password=secret"
         );
     }
 
