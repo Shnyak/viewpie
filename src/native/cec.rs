@@ -169,7 +169,7 @@ fn claim(file: &File) -> Result<(), String> {
         want.primary_device_type[0] = CEC_OP_PRIM_DEVTYPE_PLAYBACK as u8;
         want.all_device_types[0] = CEC_OP_ALL_DEVTYPE_PLAYBACK as u8;
         // What the television lists the input as.
-        for (to, from) in want.osd_name.iter_mut().zip(b"viewpie") {
+        for (to, from) in want.osd_name.iter_mut().zip(b"WallVision") {
             *to = *from as _;
         }
         unsafe { ioctl::ioctl(file, SetLogAddrs::new(&mut want)) }

@@ -323,7 +323,7 @@ mod tests {
     fn status_response_includes_build_package_version() {
         let status = StatusResponse {
             software_version: env!("CARGO_PKG_VERSION"),
-            software_build_date: env!("VIEWPIE_BUILD_DATE").to_string(),
+            software_build_date: env!("WALLVISION_BUILD_DATE").to_string(),
             paused: false,
             pause_off_screen: true,
             screen_off: false,
