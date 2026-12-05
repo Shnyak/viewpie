@@ -82,8 +82,6 @@ impl DigestChallenge {
     }
 
     fn authorization(&self, username: &str, password: &str, method: &str, uri: &str) -> Result<String, String> {
-        let algorithm = self.algorithm.to_ascii_uppercase();
-        let digest = if algorithm.starts_with("SHA-256") { MessageDigest::sha256() } else { MessageDigest::md5() };
         let cnonce = uuid::Uuid::new_v4().simple().to_string();
         self.authorization_with_cnonce(username, password, method, uri, &cnonce)
     }
