@@ -149,10 +149,15 @@ mod tests {
         let challenge = DigestChallenge::parse(
             r#"Digest realm="http-auth@example.org", qop="auth,auth-int", algorithm=MD5, nonce="7ypf/xlj9XXwfDPEoM4URrv/xwf94BcCAzFZH4GiTo0v", opaque="FQhe/qaU925kfnzjCev0ciny7QMkPqMAFRtzCUYo5tdS""#,
         ).unwrap();
-        let mut header = challenge.authorization("Mufasa", "Circle of Life", "GET", "/dir/index.html").unwrap();
-        let start = header.find("cnonce=\"").unwrap() + 8;
-        let end = header[start..].find('"').unwrap() + start;
-        header.replace_range(start..end, "f2/wE4q74E6zIJEtWaHKaf5wv/H5QzzpXusqGemxURZJ");
+        let header = challenge
+            .authorization_with_cnonce(
+                "Mufasa",
+                "Circle of Life",
+                "GET",
+                "/dir/index.html",
+                "f2/wE4q74E4zIJEtWaHKaf5wv/H5QzzpXusqGemxURZJ",
+            )
+            .unwrap();
         assert!(header.contains("8ca523f5e9506fed4657c9700eebdbec"));
     }
 
