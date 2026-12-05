@@ -129,6 +129,44 @@ async function main() {
     );
     assert.equal(await page.locator("#login").isVisible(), false);
 
+    // Panel editor rejects dangling slot and camera references before sending an API write.
+    await page.locator('[data-tab="panels"]').click();
+    await page.locator("#panel-add-toggle").click();
+    await page.locator("#panel-id").fill("browser_panel");
+    await page.locator("#panel-name").fill("Browser Panel");
+    await page.locator("#panel-layout").fill("slot_1");
+    await page.locator("#panel-viewport-add").click();
+    await page.locator("#panel-viewports").fill('[{"slot":"slot_1","feeds":["missing_camera"]}]');
+    await page.locator("#panel-submit").click();
+    await waitFor(
+      page,
+      () => document.querySelector("#panel-error")?.textContent.includes("неизвестную камеру"),
+      "Panel editor accepted an unknown camera reference"
+    );
+    await page.locator("#panel-viewports").fill('[{"slot":"slot_1","feeds":["yard"]},{"slot":"slot_1","feeds":["browser_cam"]}]');
+    await page.locator("#panel-submit").click();
+    await waitFor(
+      page,
+      () => document.querySelector("#panel-error")?.textContent.includes("указан несколько раз"),
+      "Panel editor accepted duplicate slot IDs"
+    );
+    await page.locator("#panel-viewports").fill('[{"slot":"slot_1","feeds":["yard"]}]');
+    await page.locator("#panel-layout").fill("missing_slot");
+    await page.locator("#panel-submit").click();
+    await waitFor(
+      page,
+      () => document.querySelector("#panel-error")?.textContent.includes("не создан слот"),
+      "Panel editor accepted an unknown grid slot"
+    );
+    await page.locator("#panel-layout").fill("slot_1");
+    await page.locator("#panel-submit").click();
+    await waitFor(
+      page,
+      () => document.querySelector("#panel-form").hidden
+        && document.querySelector("#panel-list")?.textContent.includes("Browser Panel"),
+      "Valid panel with camera and slot references was not saved"
+    );
+
     // Query-string credentials are masked in the editor and retained on an unchanged edit.
     await page.locator('button.camera-edit[data-name="browser_cam"]').click();
     await waitFor(
