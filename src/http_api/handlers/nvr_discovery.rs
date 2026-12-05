@@ -192,7 +192,9 @@ async fn discover_hikvision(
         username,
         password,
     )
-    .await?
+    .await
+    .ok()
+    .flatten()
     .unwrap_or_default();
     let status_xml = get_text(
         client,
@@ -201,7 +203,9 @@ async fn discover_hikvision(
         username,
         password,
     )
-    .await?
+    .await
+    .ok()
+    .flatten()
     .unwrap_or_default();
     let streams_xml = get_text(
         client,
@@ -210,7 +214,9 @@ async fn discover_hikvision(
         username,
         password,
     )
-    .await?
+    .await
+    .ok()
+    .flatten()
     .unwrap_or_default();
 
     let channels = parse_hikvision_channels(&input_xml, &status_xml, &streams_xml, rtsp_port);
@@ -260,7 +266,9 @@ async fn discover_dahua(
         username,
         password,
     )
-    .await?;
+    .await
+    .ok()
+    .flatten();
     let titles_text = get_text(
         client,
         base,
@@ -268,7 +276,9 @@ async fn discover_dahua(
         username,
         password,
     )
-    .await?;
+    .await
+    .ok()
+    .flatten();
     let titles = parse_dahua_channel_titles(titles_text.as_deref().unwrap_or_default());
     let count = parse_dahua_channel_count(count_text.as_deref().unwrap_or_default())
         .or_else(|| titles.keys().max().map(|index| index + 1))
@@ -494,7 +504,10 @@ fn parse_dahua_channel_count(response: &str) -> Option<u32> {
 fn parse_dahua_channel_titles(response: &str) -> BTreeMap<u32, String> {
     let mut titles = BTreeMap::new();
     for line in response.lines() {
-        let Some((index, name)) = line.trim().strip_prefix("table.ChannelTitle[")?.split_once("].Name=") else {
+        let Some(rest) = line.trim().strip_prefix("table.ChannelTitle[") else {
+            continue;
+        };
+        let Some((index, name)) = rest.split_once("].Name=") else {
             continue;
         };
         let Ok(index) = index.parse::<u32>() else {
