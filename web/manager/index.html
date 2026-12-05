@@ -40,6 +40,16 @@
       <section id="tab-overview" class="tab-page">
         <div class="section-heading"><div><h1>Состояние системы</h1><p class="muted">Текущее состояние WallVision</p></div><button id="refresh" class="secondary">Обновить</button></div>
         <div id="status-grid" class="stat-grid"></div>
+        <section class="panel system-tools">
+          <div class="section-heading"><div><h2>Обновление и обслуживание</h2><p class="muted">Проверка официального выпуска, установка проверенного пакета и перезапуск системы</p></div></div>
+          <div class="actions">
+            <button id="update-check" class="secondary" type="button">Проверить обновления</button>
+            <button id="update-install" type="button" disabled>Установить обновление</button>
+            <button id="host-restart" class="danger" type="button" hidden>Перезагрузить Raspberry Pi</button>
+          </div>
+          <p id="update-message" class="muted">Проверка обновлений выполняется вручную.</p>
+          <pre id="update-log" class="update-log" hidden></pre>
+        </section>
       </section>
 
       <section id="tab-cameras" class="tab-page" hidden>

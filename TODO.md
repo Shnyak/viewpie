@@ -45,8 +45,8 @@
 ### Web Manager
 Связанные задачи: [#70 ONVIF](https://github.com/Shnyak/wallvision/issues/70), [#72 редакторы](https://github.com/Shnyak/wallvision/issues/72), [#73 безопасность](https://github.com/Shnyak/wallvision/issues/73).
 - [x] DONE — базовый grid editor: назначение камер в ячейки, добавление строк/столбцов и сохранение через API присутствуют в PR #68.
-- [ ] IN PROGRESS — 16×16 square preview, квадратные ячейки визуального редактора, добавление/удаление строк и столбцов; код подготовлен, ждёт CI.
-- [ ] TODO — сделать управление слотами/камерами визуальным, без ручного редактирования JSON; завершить валидацию и end-to-end тесты.
+- [ ] IN PROGRESS — 16×16 square preview, квадратные ячейки визуального редактора, добавление/удаление строк и столбцов, визуальное управление слотами/камерами; код подготовлен, ждёт CI.
+- [ ] TODO — завершить валидацию ссылок/слотов и end-to-end тесты; оставить JSON только как расширенный режим.
 - [ ] TODO — проверить ONVIF discovery, Digest auth, получение профилей и RTSP URI на реальных камерах разных производителей.
 - [ ] TODO — реализовать перечисление каналов NVR, включая нужные vendor-specific адаптеры; сейчас есть только ONVIF WS-Discovery, device info, Media Profiles и RTSP URI.
 - [ ] TODO — проверить ограничения WS-Security UsernameToken и нестандартной ONVIF-аутентификации.
@@ -154,3 +154,5 @@
 - No Dockerfiles, compose configuration or container build scripts remain in the repository.
 
 2026-12-05T14:44:32.823Z — IN PROGRESS — Web Manager: квадратный 16×16 preview, квадратные ячейки визуального редактора, удаление строк/столбцов и расширенные системные метрики; требуется embedded-JS check и полный CI после завершения веб-пакета.
+
+2026-12-05T14:47:21.565Z — IN PROGRESS — Web Manager: добавлены управление обновлением/перезагрузкой и получение снимка камеры; визуальный редактор слотов и камер готовится к CI. Browser/hardware acceptance не проводились.

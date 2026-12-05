@@ -51,10 +51,11 @@
     }
   };
   var refreshAll = async function () {
-    await Promise.all([loadStatus(), loadCameras(), loadPanels(), loadSettings()]);
+    await Promise.all([loadStatus(), loadCameras(), loadPanels(), loadSettings(), loadUpdateStatus()]);
   };
   var loadStatus = async function () {
     var s = await api("/api/status");
+    $("host-restart").hidden = !s.restart_available;
     var items = [
       ["Версия", s.software_version], ["Сборка", s.software_build_date || "—"],
       ["Активная панель", s.active_panel_name || s.active_panel],
@@ -69,13 +70,47 @@
       return '<article class="stat"><span>' + escapeHtml(item[0]) + '</span><strong>' + escapeHtml(String(item[1] == null ? "—" : item[1])) + '</strong></article>';
     }).join("");
   };
+  var loadUpdateStatus = async function () {
+    try {
+      var status = await api("/api/update/status");
+      var phase = status.phase ? " · " + status.phase : "";
+      $("update-message").textContent = (status.message || status.status || "Состояние обновления неизвестно") + phase;
+      $("update-log").textContent = status.log || "";
+      $("update-log").hidden = !status.log;
+    } catch (error) {
+      $("update-message").textContent = "Не удалось получить состояние обновления: " + (error.message || String(error));
+    }
+  };
+  var checkForUpdates = async function () {
+    $("update-check").disabled = true;
+    $("update-install").disabled = true;
+    $("update-message").textContent = "Проверяю последний стабильный выпуск WallVision…";
+    try {
+      var result = await api("/api/update/check");
+      if (result.update_available) {
+        $("update-message").textContent = "Установлена " + result.installed_version + ", доступна " + result.latest_version +
+          ". Архитектура: " + result.architecture + ". Пакет: " + (result.package_available ? "есть" : "нет") +
+          ", SHA-256: " + (result.checksum_available ? "проверка доступна" : "не опубликован") + ".";
+      } else {
+        $("update-message").textContent = "Установлена последняя версия " + result.installed_version + ".";
+      }
+      $("update-install").disabled = !result.can_install;
+      $("update-install").dataset.version = result.latest_version || "";
+      if (result.release_url) $("update-message").textContent += " Выпуск: " + result.release_url;
+    } catch (error) {
+      $("update-message").textContent = "Проверка не выполнена: " + (error.message || String(error));
+    } finally {
+      $("update-check").disabled = false;
+    }
+  };
   var loadCameras = async function () {
     var cameras = await api("/api/cameras");
     $("camera-list").innerHTML = cameras.map(function (camera) {
       return '<article class="list-item"><div><strong>' + escapeHtml(camera.name) + '</strong><small>' +
         (camera.running ? "Поток активен" : "Ожидает") + " · используется панелями: " + camera.ref_count +
-        '</small></div><div class="actions"><span class="status-pill">' + escapeHtml(camera.decoder || "auto") +
-        '</span><button class="secondary camera-test" data-name="' + escapeAttr(camera.name) + '">Проверить</button>' +
+        '</small><div class="camera-preview" data-camera="' + escapeAttr(camera.name) + '"></div></div><div class="actions"><span class="status-pill">' + escapeHtml(camera.decoder || "auto") +
+        '</span><button class="secondary camera-snapshot" data-name="' + escapeAttr(camera.name) + '">Снимок</button>' +
+        '<button class="secondary camera-test" data-name="' + escapeAttr(camera.name) + '">Проверить</button>' +
         '<button class="secondary camera-edit" data-name="' + escapeAttr(camera.name) + '">Изменить</button>' +
         '<button class="danger camera-delete" data-name="' + escapeAttr(camera.name) + '">Удалить</button></div></article>';
     }).join("") || '<p class="muted">Камеры ещё не добавлены.</p>';
@@ -104,6 +139,35 @@
           await api("/api/cameras/" + encodeURIComponent(name), { method: "DELETE" });
           await loadCameras(); await loadPanels(); await loadStatus(); toast("Камера удалена.");
         } catch (error) { toast(error.message, true); }
+      });
+    });
+    Array.prototype.forEach.call(document.querySelectorAll(".camera-snapshot"), function (button) {
+      button.addEventListener("click", async function () {
+        button.disabled = true;
+        var card = button.closest(".list-item");
+        var preview = card && card.querySelector(".camera-preview");
+        try {
+          var response = await fetch("/api/cameras/" + encodeURIComponent(button.dataset.name) + "/snapshot", { credentials: "same-origin" });
+          if (!response.ok) throw new Error("HTTP " + response.status);
+          var imageUrl = URL.createObjectURL(await response.blob());
+          var image = document.createElement("img");
+          image.className = "camera-snapshot-image";
+          image.alt = "Снимок камеры " + button.dataset.name;
+          image.src = imageUrl;
+          if (preview) {
+            var oldImage = preview.querySelector("img");
+            if (oldImage && oldImage.dataset.objectUrl) URL.revokeObjectURL(oldImage.dataset.objectUrl);
+            image.dataset.objectUrl = imageUrl;
+            preview.replaceChildren(image);
+          } else {
+            URL.revokeObjectURL(imageUrl);
+          }
+          toast("Снимок получен: " + button.dataset.name);
+        } catch (error) {
+          toast("Не удалось получить снимок: " + (error.message || String(error)), true);
+        } finally {
+          button.disabled = false;
+        }
       });
     });
     Array.prototype.forEach.call(document.querySelectorAll(".camera-test"), function (button) {
@@ -701,6 +765,32 @@
   $("network-confirm").addEventListener("click", confirmNetworkChange);
   $("network-rollback").addEventListener("click", rollbackNetworkChange);
   $("network-transaction-copy").addEventListener("click", copyNetworkConfirmation);
+  $("update-check").addEventListener("click", checkForUpdates);
+  $("update-install").addEventListener("click", async function () {
+    var version = $("update-install").dataset.version || "новую версию";
+    if (!window.confirm("Установить " + version + "? WallVision будет обновлён через системный установщик.")) return;
+    $("update-install").disabled = true;
+    $("update-message").textContent = "Отправляю запрос системному установщику…";
+    try {
+      var result = await api("/api/update/install", { method: "POST" });
+      $("update-message").textContent = result.message || "Установщик подтвердил запуск обновления.";
+      await loadUpdateStatus();
+    } catch (error) {
+      $("update-message").textContent = "Не удалось запустить обновление: " + (error.message || String(error));
+      $("update-install").disabled = false;
+    }
+  });
+  $("host-restart").addEventListener("click", async function () {
+    if (!window.confirm("Перезагрузить Raspberry Pi? Все активные подключения временно прервутся.")) return;
+    $("host-restart").disabled = true;
+    try {
+      await api("/api/restart", { method: "POST" });
+      $("update-message").textContent = "Команда перезагрузки принята системой.";
+    } catch (error) {
+      $("update-message").textContent = "Перезагрузка не выполнена: " + (error.message || String(error));
+      $("host-restart").disabled = false;
+    }
+  });
   $("logout").addEventListener("click", async function () {
     try { await fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" }); } catch (_) {}
     token = ""; $("manager").hidden = true; $("login").hidden = false;
