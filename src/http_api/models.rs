@@ -261,6 +261,12 @@ pub struct StatusResponse {
     pub cpu_temp_c: Option<f64>,
     pub cpu_load_percent: Option<f64>,
     pub load_average_1m: Option<f64>,
+    /// Physical memory totals from Linux /proc/meminfo.
+    pub memory_total_bytes: Option<u64>,
+    pub memory_available_bytes: Option<u64>,
+    /// Capacity and unprivileged free space on the root filesystem.
+    pub root_storage_total_bytes: Option<u64>,
+    pub root_storage_available_bytes: Option<u64>,
     pub restart_available: bool,
     pub active_streams: usize,
     pub panels_count: usize,
@@ -405,6 +411,10 @@ mod tests {
             cpu_temp_c: None,
             cpu_load_percent: None,
             load_average_1m: None,
+            memory_total_bytes: None,
+            memory_available_bytes: None,
+            root_storage_total_bytes: None,
+            root_storage_available_bytes: None,
             restart_available: false,
             active_streams: 0,
             panels_count: 1,
