@@ -21,6 +21,10 @@ const AAD: &[u8] = b"wallvision-rtsp-credential-v1";
 const KEY_LEN: usize = 32;
 const NONCE_LEN: usize = 12;
 const TAG_LEN: usize = 16;
+const BACKUP_MAGIC: &[u8; 8] = b"WVBACK1\\0";
+const BACKUP_SALT_LEN: usize = 16;
+const BACKUP_KDF_ROUNDS: usize = 600_000;
+const MAX_BACKUP_SIZE: usize = 16 * 1024 * 1024;
 
 fn key_path(config_path: &str) -> PathBuf {
     let path = Path::new(config_path);
@@ -225,6 +229,97 @@ fn load_or_create_key_portable(path: &Path) -> Result<[u8; KEY_LEN], std::io::Er
     }
 }
 
+/// Encrypt a portable backup payload with a user-supplied backup passphrase.
+/// The backup passphrase is independent of the Web Manager master password and
+/// the device-local vault key. The payload is authenticated before it is returned.
+pub(crate) fn encrypt_backup(
+    plaintext: &[u8],
+    passphrase: &str,
+) -> Result<Vec<u8>, openssl::error::ErrorStack> {
+    use openssl::hash::MessageDigest;
+    use openssl::pkcs5::pbkdf2_hmac;
+
+    if passphrase.len() < 12 || plaintext.len() > MAX_BACKUP_SIZE {
+        return Err(openssl::error::ErrorStack::get());
+    }
+
+    let mut salt = [0u8; BACKUP_SALT_LEN];
+    let mut nonce = [0u8; NONCE_LEN];
+    let mut key = [0u8; KEY_LEN];
+    rand_bytes(&mut salt)?;
+    rand_bytes(&mut nonce)?;
+    pbkdf2_hmac(
+        passphrase.as_bytes(),
+        &salt,
+        BACKUP_KDF_ROUNDS,
+        MessageDigest::sha256(),
+        &mut key,
+    )?;
+
+    let mut crypter = Crypter::new(Cipher::aes_256_gcm(), Mode::Encrypt, &key, Some(&nonce))?;
+    crypter.aad_update(BACKUP_MAGIC)?;
+    let mut ciphertext = vec![0; plaintext.len() + Cipher::aes_256_gcm().block_size()];
+    let mut count = crypter.update(plaintext, &mut ciphertext)?;
+    count += crypter.finalize(&mut ciphertext[count..])?;
+    ciphertext.truncate(count);
+    let mut tag = [0u8; TAG_LEN];
+    crypter.get_tag(&mut tag)?;
+
+    let mut backup = Vec::with_capacity(
+        BACKUP_MAGIC.len() + BACKUP_SALT_LEN + NONCE_LEN + TAG_LEN + ciphertext.len(),
+    );
+    backup.extend_from_slice(BACKUP_MAGIC);
+    backup.extend_from_slice(&salt);
+    backup.extend_from_slice(&nonce);
+    backup.extend_from_slice(&tag);
+    backup.extend_from_slice(&ciphertext);
+    Ok(backup)
+}
+
+/// Decrypt and authenticate a portable backup before parsing or writing any data.
+pub(crate) fn decrypt_backup(
+    backup: &[u8],
+    passphrase: &str,
+) -> Result<Vec<u8>, openssl::error::ErrorStack> {
+    use openssl::hash::MessageDigest;
+    use openssl::pkcs5::pbkdf2_hmac;
+
+    let header_len = BACKUP_MAGIC.len() + BACKUP_SALT_LEN + NONCE_LEN + TAG_LEN;
+    if passphrase.len() < 12
+        || backup.len() < header_len
+        || backup.len() > MAX_BACKUP_SIZE + header_len
+        || &backup[..BACKUP_MAGIC.len()] != BACKUP_MAGIC
+    {
+        return Err(openssl::error::ErrorStack::get());
+    }
+
+    let salt_start = BACKUP_MAGIC.len();
+    let nonce_start = salt_start + BACKUP_SALT_LEN;
+    let tag_start = nonce_start + NONCE_LEN;
+    let ciphertext_start = tag_start + TAG_LEN;
+    let salt = &backup[salt_start..nonce_start];
+    let nonce = &backup[nonce_start..tag_start];
+    let tag = &backup[tag_start..ciphertext_start];
+    let ciphertext = &backup[ciphertext_start..];
+
+    let mut key = [0u8; KEY_LEN];
+    pbkdf2_hmac(
+        passphrase.as_bytes(),
+        salt,
+        BACKUP_KDF_ROUNDS,
+        MessageDigest::sha256(),
+        &mut key,
+    )?;
+    let mut crypter = Crypter::new(Cipher::aes_256_gcm(), Mode::Decrypt, &key, Some(nonce))?;
+    crypter.aad_update(BACKUP_MAGIC)?;
+    crypter.set_tag(tag)?;
+    let mut plaintext = vec![0; ciphertext.len() + Cipher::aes_256_gcm().block_size()];
+    let mut count = crypter.update(ciphertext, &mut plaintext)?;
+    count += crypter.finalize(&mut plaintext[count..])?;
+    plaintext.truncate(count);
+    Ok(plaintext)
+}
+
 pub(crate) fn encrypt_url(
     value: &str,
     key: &[u8; KEY_LEN],
@@ -276,6 +371,33 @@ pub(crate) fn decrypt_url(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn encrypted_backup_round_trip_and_randomized_salt() {
+        let payload = b"validated WallVision configuration with credentials";
+        let first = encrypt_backup(payload, "a-long-backup-passphrase").unwrap();
+        let second = encrypt_backup(payload, "a-long-backup-passphrase").unwrap();
+        assert_ne!(first, second);
+        assert_eq!(
+            decrypt_backup(&first, "a-long-backup-passphrase").unwrap(),
+            payload
+        );
+    }
+
+    #[test]
+    fn encrypted_backup_rejects_wrong_passphrase_and_tampering() {
+        let mut backup = encrypt_backup(b"secret config", "a-long-backup-passphrase").unwrap();
+        assert!(decrypt_backup(&backup, "another-long-passphrase").is_err());
+        let last = backup.len() - 1;
+        backup[last] ^= 1;
+        assert!(decrypt_backup(&backup, "a-long-backup-passphrase").is_err());
+    }
+
+    #[test]
+    fn encrypted_backup_rejects_short_passphrase_and_invalid_envelope() {
+        assert!(encrypt_backup(b"config", "short").is_err());
+        assert!(decrypt_backup(b"WVBACK1\\0", "a-long-backup-passphrase").is_err());
+    }
 
     #[test]
     fn aes_gcm_round_trip_and_randomized_envelopes() {
