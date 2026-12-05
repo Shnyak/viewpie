@@ -282,6 +282,22 @@ class NetworkBrokerTests(unittest.TestCase):
             self.assertFalse(state_path.exists())
             self.assertFalse(any("flush" in call.args[0] for call in run.call_args_list))
 
+    def test_boot_restore_rolls_back_unconfirmed_forwarding_rules(self):
+        pending = {
+            "ip_forward_original": "0", "ip_forward_changed": True,
+            "rules": [{"id": "9" * 32, "confirmed": False}],
+        }
+        empty = {"ip_forward_original": None, "ip_forward_changed": False, "rules": []}
+        with patch.object(helper, "read_forwarding_state", side_effect=[pending, empty]), \
+             patch.object(helper, "rollback_forwarding") as rollback, \
+             patch.object(helper, "set_ip_forward") as set_forward, \
+             patch.object(helper, "ensure_nft_chains") as ensure:
+            result = helper.restore_forwarding()
+        self.assertEqual(result["rolled_back"], 1)
+        rollback.assert_called_once_with("9" * 32)
+        set_forward.assert_not_called()
+        ensure.assert_not_called()
+
     def test_remove_all_network_state_rolls_back_pending_transactions(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
