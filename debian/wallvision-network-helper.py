@@ -1021,7 +1021,7 @@ def main():
     if sys.argv[1:] == ["--remove-network-state"]:
         remove_all_network_state()
         return 0
-    if sys.argv[1:] == ["--rollback-forwarding"] and len(sys.argv) == 3:
+    if len(sys.argv) == 3 and sys.argv[1] == "--rollback-forwarding":
         rollback_forwarding(sys.argv[2])
         return 0
     server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM, fileno=os.dup(3))

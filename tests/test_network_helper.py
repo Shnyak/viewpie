@@ -282,6 +282,14 @@ class NetworkBrokerTests(unittest.TestCase):
             self.assertFalse(state_path.exists())
             self.assertFalse(any("flush" in call.args[0] for call in run.call_args_list))
 
+    def test_nat_rollback_timer_cli_dispatches_rule_id(self):
+        rule_id = "7" * 32
+        with patch.object(helper.os, "geteuid", return_value=0), \
+             patch.object(helper.sys, "argv", ["network-helper.py", "--rollback-forwarding", rule_id]), \
+             patch.object(helper, "rollback_forwarding") as rollback:
+            self.assertEqual(helper.main(), 0)
+        rollback.assert_called_once_with(rule_id)
+
     def test_boot_restore_rolls_back_unconfirmed_forwarding_rules(self):
         pending = {
             "ip_forward_original": "0", "ip_forward_changed": True,
