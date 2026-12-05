@@ -72,7 +72,10 @@ fn load_or_create_key_unix(path: &Path) -> Result<[u8; KEY_LEN], std::io::Error>
     // Pin the directory with an fd and reject symlinks. All key operations below
     // are relative to this fd, so replacing a path component cannot redirect them.
     let dir_name = CString::new(dir.as_os_str().as_bytes()).map_err(|_| {
-        std::io::Error::new(std::io::ErrorKind::InvalidInput, "invalid key directory path")
+        std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "invalid key directory path",
+        )
     })?;
     let dir_fd = unsafe {
         libc::open(
