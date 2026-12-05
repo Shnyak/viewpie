@@ -21,7 +21,7 @@ const AAD: &[u8] = b"wallvision-rtsp-credential-v1";
 const KEY_LEN: usize = 32;
 const NONCE_LEN: usize = 12;
 const TAG_LEN: usize = 16;
-const BACKUP_MAGIC: &[u8; 8] = b"WVBACK1\\0";
+const BACKUP_MAGIC: &[u8; 8] = b"WVBACK1\0";
 const BACKUP_SALT_LEN: usize = 16;
 const BACKUP_KDF_ROUNDS: usize = 600_000;
 const MAX_BACKUP_SIZE: usize = 16 * 1024 * 1024;
@@ -396,7 +396,7 @@ mod tests {
     #[test]
     fn encrypted_backup_rejects_short_passphrase_and_invalid_envelope() {
         assert!(encrypt_backup(b"config", "short").is_err());
-        assert!(decrypt_backup(b"WVBACK1\\0", "a-long-backup-passphrase").is_err());
+        assert!(decrypt_backup(b"WVBACK1\0", "a-long-backup-passphrase").is_err());
     }
 
     #[test]
