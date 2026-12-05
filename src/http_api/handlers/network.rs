@@ -29,6 +29,8 @@ pub struct NetworkDevice {
     pub mac: Option<String>,
     pub driver: Option<String>,
     pub ssid: Option<String>,
+    pub wifi_signal: Option<u8>,
+    pub wifi_security: Option<String>,
     pub addresses: Vec<String>,
     pub gateway: Option<String>,
 }
@@ -136,14 +138,14 @@ pub async fn status() -> Result<Json<NetworkStatus>, ApiError> {
             }
         }
         let kind = fields[1].clone();
-        let ssid = if kind == "wifi" {
+        let (ssid, wifi_signal, wifi_security) = if kind == "wifi" {
             let wifi = run_nmcli(
                 &[
                     "--terse",
                     "--escape",
                     "yes",
                     "--fields",
-                    "IN-USE,SSID",
+                    "IN-USE,SSID,SIGNAL,SECURITY",
                     "device",
                     "wifi",
                     "list",
@@ -156,14 +158,9 @@ pub async fn status() -> Result<Json<NetworkStatus>, ApiError> {
             )
             .await
             .unwrap_or_default();
-            wifi.lines().find_map(|line| {
-                let values = split_escaped(line, ':');
-                (values.len() >= 2 && values[0] == "*")
-                    .then(|| nonempty(values.get(1)))
-                    .flatten()
-            })
+            active_wifi_details(&wifi)
         } else {
-            None
+            (None, None, None)
         };
         devices.push(NetworkDevice {
             interface,
@@ -173,6 +170,8 @@ pub async fn status() -> Result<Json<NetworkStatus>, ApiError> {
             mac,
             driver,
             ssid,
+            wifi_signal,
+            wifi_security,
             addresses,
             gateway,
         });
@@ -190,6 +189,8 @@ pub async fn status() -> Result<Json<NetworkStatus>, ApiError> {
                 mac: None,
                 driver: None,
                 ssid: None,
+                wifi_signal: None,
+                wifi_security: None,
                 addresses: Vec::new(),
                 gateway: None,
             });
@@ -281,6 +282,21 @@ pub async fn scan_wifi(
         interface: input.interface,
         networks,
     }))
+}
+
+fn active_wifi_details(output: &str) -> (Option<String>, Option<u8>, Option<String>) {
+    output
+        .lines()
+        .filter(|line| !line.trim().is_empty())
+        .find_map(|line| {
+            let fields = split_escaped(line, ':');
+            if fields.len() < 4 || fields[0] != "*" {
+                return None;
+            }
+            let signal = fields[2].parse::<u8>().ok().filter(|value| *value <= 100);
+            Some((nonempty(fields.get(1)), signal, nonempty(fields.get(3))))
+        })
+        .unwrap_or((None, None, None))
 }
 
 fn valid_interface_name(interface: &str) -> bool {
@@ -378,7 +394,8 @@ fn nonempty(value: Option<&String>) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::{
-        inventory_has_wifi_interface, split_escaped, split_escaped_once, valid_interface_name,
+        active_wifi_details, inventory_has_wifi_interface, split_escaped, split_escaped_once,
+        valid_interface_name,
     };
 
     #[test]
@@ -401,6 +418,20 @@ mod tests {
                 "expected {name:?} to be rejected"
             );
         }
+    }
+
+    #[test]
+    fn active_wifi_details_are_taken_only_from_the_in_use_network() {
+        let output = "*:Office\\: North:78:WPA2\n:Guest:42:--\n";
+        assert_eq!(
+            active_wifi_details(output),
+            (Some("Office: North".into()), Some(78), Some("WPA2".into()))
+        );
+    }
+
+    #[test]
+    fn active_wifi_details_are_empty_when_no_network_is_in_use() {
+        assert_eq!(active_wifi_details(":Guest:42:WPA2\\n"), (None, None, None));
     }
 
     #[test]
