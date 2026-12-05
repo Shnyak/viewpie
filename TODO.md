@@ -14,9 +14,9 @@
 ## Текущий статус (проверено 2026-12-05)
 - Основной репозиторий: [Shnyak/wallvision](https://github.com/Shnyak/wallvision), ветка `feature/web-manager-matter`.
 - Основной PR: [#68](https://github.com/Shnyak/wallvision/pull/68), открыт, Draft, не слит.
-- Текущий branch HEAD: `69e798dc43a1c97a83e30d559a49aef142493aed` (проверено 2026-12-05).
+- Текущий branch HEAD: `82d9dbc24de345938154b10465be55286a188c46` (проверено 2026-12-05).
 - Сетевой блок уже опубликован в рабочей ветке; незавершёнными остаются CI, security audit и hardware acceptance.
-- CI для текущего HEAD `69e798d`: [push run 47556003998](https://github.com/Shnyak/wallvision/actions/runs/47556003998) и [PR run 47556009053](https://github.com/Shnyak/wallvision/actions/runs/47556009053) — SUCCESS. Installer helper, embedded JS, Rust tests, native-pipeline tests, FFmpeg/DRM renderer, `cargo fmt --check` и `cargo clippy --locked --all-targets` прошли в обоих runs; package build skipped согласно политике. Hardware/browser acceptance не проводились.
+- CI для текущего HEAD `82d9dbc`: [push run 47560768188](https://github.com/Shnyak/wallvision/actions/runs/47560768188) — SUCCESS. Installer helper, embedded JS, Rust tests, native-pipeline tests, FFmpeg/DRM renderer, `cargo fmt --check` и `cargo clippy --locked --all-targets` прошли; package build skipped согласно политике. Hardware/browser acceptance не проводились.
 - Спецификация сетевого менеджера находится в `docs/NETWORK_MANAGER.md`; её реализация опубликована в рабочей ветке.
 - Полное удаление legacy identity `viewpie` ещё не выполнено; чистая установка без миграции остаётся обязательным требованием отдельного следующего этапа.
 - Monitor: [PR #9](https://github.com/Shnyak/wallvision-monitor/pull/9), Draft, не слит; HEAD `29162cabae7c544be6028db41e100ac906f549f3`; [CI run 47500200080](https://github.com/Shnyak/wallvision-monitor/actions/runs/47500200080) — SUCCESS.
@@ -184,3 +184,6 @@
 
 
 2026-12-05T19:07:44Z — IN PROGRESS — добавлен encrypted portable backup/restore для Web Manager: commits `9b1cfa9`, `56e6566`, `3aae9eff`, `90a35b4`, `0dc6e30`, `a95ebd7`, `332478f`, `550e655`, `be407f9`, `c574f4d`, `640ce80`, `f5ef6c4`, `dffff61`, `962a80a`, `363bfa2`, `1c77167`. Реализованы AES-256-GCM + PBKDF2-HMAC-SHA256 600k, API export/restore, UI формы, проверка AEAD и Config до записи, повторное шифрование ключом целевого устройства. Runs 47557497649/47557502191: Rust unit tests, native pipeline и FFmpeg/DRM SUCCESS; PR fmt обнаружил только rustfmt diff, исправлено commits 962a80a/363bfa2/1c77167. Повторные push/PR runs 47557766671/47557770334 пока IN PROGRESS на установке системных зависимостей; fmt/Clippy после правок не подтверждены. Не собирались пакеты, PR не слит, hardware/browser E2E не проводились.
+
+
+2026-12-05T19:41:01Z — DONE — исправлен тип HTTP response у `/api/backup/restore`: handler возвращает `Response`, чтобы применить `Cache-Control: no-store, private` и `Pragma: no-cache` — [commit 82d9dbc](https://github.com/Shnyak/wallvision/commit/82d9dbc24de345938154b10465be55286a188c46) — [CI run 47560768188](https://github.com/Shnyak/wallvision/actions/runs/47560768188) SUCCESS: installer helper, JS, Rust unit tests, native pipeline, FFmpeg/DRM, fmt и Clippy; package build skipped. Backup API E2E/browser/hardware reboot validation не проводились.
