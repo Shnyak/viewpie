@@ -174,12 +174,16 @@ Copyright (c) Sebastian Noack.
 
 The embedded browser UI is available at `http://<wallvision-ip>:8080/manager`. It is served by the existing WallVision process; it does not need a desktop environment, a separate web server, Node.js or a database.
 
-The first Manager increment provides authenticated overview/status, camera registration, panel selection and basic screen/display settings. Enter the installation Bearer token in the login form. The token is held in JavaScript memory only for the current page lifetime and is not written to local storage, URLs or static assets. On the Raspberry Pi it can be read locally with:
+The Manager is served by the existing WallVision process. Its browser login uses a master password stored as a PBKDF2-HMAC-SHA256 verifier (600,000 iterations) in a private file, and issues a 12-hour HttpOnly, SameSite=Strict session cookie. Login attempts are rate-limited. The first master password is initialized once using the installation Bearer token as a bootstrap credential; the token is not stored in browser storage or static assets. The existing Bearer token remains supported for Home Assistant and command-line clients.
+
+On the Raspberry Pi the bootstrap token can be read locally by an administrator with:
 
 ```bash
 sudo sed -n -e 's/^WALLVISION_RESTART_TOKEN=//p' -e 's/^VIEWPIE_RESTART_TOKEN=//p' /etc/wallvision/restart.env
 ```
 
-All `/api/*` routes remain protected by the existing Bearer-token middleware. Only the static Manager HTML/CSS/JS shell is public. Do not expose port 8080 to the public internet; use a trusted LAN or a properly configured TLS reverse proxy.
+The Manager now supports camera add/edit/delete/test, masks RTSP user-info in API responses and preserves existing credentials when a masked URL is saved unchanged. Panel add/edit/delete/activate and a text-grid preview are available; the slot-to-camera mapping is edited as JSON. Screen boot policy, hardware decoder limit and debug overlay are also exposed.
 
-Panel grid editing, camera editing/deletion, a dedicated local session/password flow, and Matter commissioning are subsequent increments. The Matter panel currently reports development status; it does not imply that a Matter server is already running.
+Only the static Manager shell and login/status endpoints are public. API actions require a valid session or the installation Bearer token. The API uses ordinary HTTP on the default port 8080; keep it on a trusted LAN or put it behind a properly configured TLS reverse proxy. The camera URLs in the existing YAML configuration are still stored as plaintext in a mode-0600 file; encrypted credential-vault migration is not yet complete.
+
+The Matter panel currently reports development status; it does not imply that a Matter server is already running. ONVIF/NVR discovery and NetworkManager-backed configuration remain planned work.
