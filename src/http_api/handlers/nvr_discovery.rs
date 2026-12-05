@@ -262,8 +262,8 @@ async fn discover_dahua(
         return Ok(None);
     }
 
-    let device_type = key_value(&system_info, "deviceType")
-        .or_else(|| local_element(&system_info, "deviceType"));
+    let device_type =
+        key_value(&system_info, "deviceType").or_else(|| local_element(&system_info, "deviceType"));
     let model = key_value(&system_info, "deviceModel")
         .or_else(|| key_value(&system_info, "model"))
         .or_else(|| local_element(&system_info, "deviceModel"))
@@ -669,10 +669,7 @@ mod tests {
             Some("IPCamera"),
             Some("DS-2CD2347G2")
         ));
-        assert!(super::is_dahua_camera(
-            Some("IPC-HDW"),
-            Some("IPC-HDW1234")
-        ));
+        assert!(super::is_dahua_camera(Some("IPC-HDW"), Some("IPC-HDW1234")));
         assert!(!super::is_hikvision_camera(Some("NVR"), Some("DS-7608")));
         assert!(!super::is_dahua_camera(Some("NVR"), Some("NVR5216")));
     }
