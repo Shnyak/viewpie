@@ -58,9 +58,21 @@ pub async fn discover_onvif(
     if request.additional_cidrs.len() > 16 {
         return Err(ApiError::bad_request("at most 16 additional CIDR ranges are allowed"));
     }
+    let interface = request.interface.as_deref();
+    let (bind_address, derived_subnet) = if let Some(interface) = interface {
+        if !valid_discovery_interface(interface) {
+            return Err(ApiError::bad_request("invalid discovery interface name"));
+        }
+        let (address, subnet) = interface_ipv4_address(interface).await?;
+        (SocketAddr::new(address.into(), 0), Some(subnet))
+    } else {
+        ("0.0.0.0:0".parse().expect("static socket address"), None)
+    };
     let mut filters = Vec::new();
     if let Some(subnet) = request.subnet.as_deref() {
         filters.push(parse_cidr(subnet).map_err(ApiError::bad_request)?);
+    } else if let Some(subnet) = derived_subnet {
+        filters.push(subnet);
     }
     for cidr in &request.additional_cidrs {
         if cidr.len() > 64 {
@@ -68,16 +80,6 @@ pub async fn discover_onvif(
         }
         filters.push(parse_cidr(cidr).map_err(ApiError::bad_request)?);
     }
-    let interface = request.interface.as_deref();
-    let bind_address = if let Some(interface) = interface {
-        if !valid_discovery_interface(interface) {
-            return Err(ApiError::bad_request("invalid discovery interface name"));
-        }
-        let address = interface_ipv4_address(interface).await?;
-        SocketAddr::new(address.into(), 0)
-    } else {
-        "0.0.0.0:0".parse().expect("static socket address")
-    };
     let timeout_ms = request.timeout_ms.unwrap_or(3000).clamp(1000, 8000);
     let started = Instant::now();
 
@@ -626,7 +628,7 @@ fn valid_discovery_interface(value: &str) -> bool {
         })
 }
 
-async fn interface_ipv4_address(interface: &str) -> Result<Ipv4Addr, ApiError> {
+async fn interface_ipv4_address(interface: &str) -> Result<(Ipv4Addr, Ipv4Cidr), ApiError> {
     let output = tokio::time::timeout(
         Duration::from_secs(3),
         Command::new("ip")
@@ -645,19 +647,25 @@ async fn interface_ipv4_address(interface: &str) -> Result<Ipv4Addr, ApiError> {
     }
     let text = std::str::from_utf8(&output.stdout)
         .map_err(|_| ApiError::Unavailable("interface address output is invalid".into()))?;
-    for line in text.lines() {
+    parse_interface_ipv4(text)
+        .ok_or_else(|| ApiError::Unavailable("selected interface has no usable IPv4 address".into()))
+}
+
+fn parse_interface_ipv4(output: &str) -> Option<(Ipv4Addr, Ipv4Cidr)> {
+    for line in output.lines() {
         let fields = line.split_whitespace().collect::<Vec<_>>();
         if let Some(index) = fields.iter().position(|field| *field == "inet") {
-            if let Some(address) = fields.get(index + 1).and_then(|value| value.split('/').next()) {
-                if let Ok(address) = address.parse::<Ipv4Addr>() {
-                    if !address.is_loopback() && !address.is_unspecified() {
-                        return Ok(address);
-                    }
+            if let Some(cidr) = fields.get(index + 1) {
+                let address = cidr.split('/').next()?.parse::<Ipv4Addr>().ok()?;
+                if address.is_loopback() || address.is_unspecified() {
+                    continue;
                 }
+                let subnet = parse_cidr(cidr).ok()?;
+                return Some((address, subnet));
             }
         }
     }
-    Err(ApiError::Unavailable("selected interface has no usable IPv4 address".into()))
+    None
 }
 
 fn parse_cidr(value: &str) -> Result<Ipv4Cidr, String> {
@@ -732,7 +740,7 @@ fn xml_unescape(value: &str) -> String {
 mod tests {
     use super::{
         cidr_contains, extract_local_element, extract_media_xaddr, extract_profiles, parse_cidr,
-        url_host, validate_onvif_xaddr, xml_unescape, valid_discovery_interface,
+        url_host, validate_onvif_xaddr, xml_unescape, valid_discovery_interface, parse_interface_ipv4,
     };
 
     #[test]
@@ -789,6 +797,14 @@ mod tests {
             xml_unescape(extract_local_element(xml, "Scopes").as_deref().unwrap()),
             "onvif://www.onvif.org/name/Cam&Gate"
         );
+    }
+
+    #[test]
+    fn selected_interface_address_derives_its_subnet() {
+        let parsed = parse_interface_ipv4("2: wlan0 inet 192.168.10.24/24 brd 192.168.10.255 scope global wlan0");
+        assert_eq!(parsed.map(|value| value.0), Some("192.168.10.24".parse().unwrap()));
+        assert!(parsed.is_some_and(|value| cidr_contains(value.1, "192.168.10.99")));
+        assert!(!parsed.is_some_and(|value| cidr_contains(value.1, "192.168.11.99")));
     }
 
     #[test]
