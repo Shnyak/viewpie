@@ -3,13 +3,14 @@
 //! This does not scan arbitrary ports or attempt credentials.
 use std::{
     collections::HashMap,
-    net::Ipv4Addr,
+    net::{Ipv4Addr, SocketAddr},
+    process::Stdio,
     time::{Duration, Instant},
 };
 
 use axum::extract::Json;
 use serde::{Deserialize, Serialize};
-use tokio::{net::UdpSocket, sync::Semaphore, time::timeout_at};
+use tokio::{net::UdpSocket, process::Command, sync::Semaphore, time::timeout_at};
 
 use crate::http_api::errors::ApiError;
 
@@ -18,10 +19,16 @@ const MULTICAST: &str = "239.255.255.250:3702";
 
 #[derive(Debug, Deserialize)]
 pub struct DiscoveryRequest {
+    /// Optional interface name. When selected, the probe socket binds to its IPv4 address.
+    #[serde(default)]
+    pub interface: Option<String>,
     /// Optional IPv4 CIDR filter, e.g. 192.168.1.0/24. WS-Discovery remains
     /// multicast; the filter only limits which replies are returned.
     #[serde(default)]
     pub subnet: Option<String>,
+    /// Additional CIDR ranges are combined with subnet as an allow-list union.
+    #[serde(default)]
+    pub additional_cidrs: Vec<String>,
     /// Reply collection window, clamped to 1-8 seconds.
     #[serde(default)]
     pub timeout_ms: Option<u64>,
@@ -39,7 +46,7 @@ pub struct OnvifDevice {
 pub struct DiscoveryResponse {
     pub devices: Vec<OnvifDevice>,
     pub elapsed_ms: u64,
-    pub method: &'static str,
+    pub method: String,
 }
 
 pub async fn discover_onvif(
@@ -48,16 +55,33 @@ pub async fn discover_onvif(
     let _permit = DISCOVERY_SEMAPHORE
         .try_acquire()
         .map_err(|_| ApiError::Unavailable("ONVIF discovery is already running".into()))?;
-    let subnet = request
-        .subnet
-        .as_deref()
-        .map(parse_cidr)
-        .transpose()
-        .map_err(ApiError::bad_request)?;
+    if request.additional_cidrs.len() > 16 {
+        return Err(ApiError::bad_request("at most 16 additional CIDR ranges are allowed"));
+    }
+    let mut filters = Vec::new();
+    if let Some(subnet) = request.subnet.as_deref() {
+        filters.push(parse_cidr(subnet).map_err(ApiError::bad_request)?);
+    }
+    for cidr in &request.additional_cidrs {
+        if cidr.len() > 64 {
+            return Err(ApiError::bad_request("additional CIDR entry is too long"));
+        }
+        filters.push(parse_cidr(cidr).map_err(ApiError::bad_request)?);
+    }
+    let interface = request.interface.as_deref();
+    let bind_address = if let Some(interface) = interface {
+        if !valid_discovery_interface(interface) {
+            return Err(ApiError::bad_request("invalid discovery interface name"));
+        }
+        let address = interface_ipv4_address(interface).await?;
+        SocketAddr::new(address.into(), 0)
+    } else {
+        "0.0.0.0:0".parse().expect("static socket address")
+    };
     let timeout_ms = request.timeout_ms.unwrap_or(3000).clamp(1000, 8000);
     let started = Instant::now();
 
-    let socket = UdpSocket::bind("0.0.0.0:0").await.map_err(|error| {
+    let socket = UdpSocket::bind(bind_address).await.map_err(|error| {
         ApiError::Unavailable(format!("cannot open WS-Discovery socket: {error}"))
     })?;
     socket.set_broadcast(true).map_err(|error| {
@@ -112,7 +136,7 @@ pub async fn discover_onvif(
         let Some(host) = xaddrs.iter().find_map(|url| url_host(url)) else {
             continue;
         };
-        if subnet.is_some_and(|network| !cidr_contains(network, &host)) {
+        if !filters.is_empty() && !filters.iter().any(|network| cidr_contains(*network, &host)) {
             continue;
         }
         let key = host.to_string();
@@ -134,7 +158,7 @@ pub async fn discover_onvif(
     Ok(Json(DiscoveryResponse {
         devices,
         elapsed_ms: started.elapsed().as_millis() as u64,
-        method: "WS-Discovery multicast",
+        method: interface.map(|name| format!("WS-Discovery multicast via {name}")).unwrap_or_else(|| "WS-Discovery multicast via default route".into()),
     }))
 }
 
@@ -592,6 +616,50 @@ struct Ipv4Cidr {
     prefix: u8,
 }
 
+
+
+fn valid_discovery_interface(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= 15
+        && value.bytes().all(|byte| {
+            byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'.' | b':')
+        })
+}
+
+async fn interface_ipv4_address(interface: &str) -> Result<Ipv4Addr, ApiError> {
+    let output = tokio::time::timeout(
+        Duration::from_secs(3),
+        Command::new("ip")
+            .args(["-4", "-o", "addr", "show", "dev", interface])
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .kill_on_drop(true)
+            .output(),
+    )
+    .await
+    .map_err(|_| ApiError::Unavailable("interface address lookup timed out".into()))?
+    .map_err(|_| ApiError::Unavailable("iproute2 is unavailable".into()))?;
+    if !output.status.success() || output.stdout.len() > 16 * 1024 {
+        return Err(ApiError::Unavailable("could not read selected interface addresses".into()));
+    }
+    let text = std::str::from_utf8(&output.stdout)
+        .map_err(|_| ApiError::Unavailable("interface address output is invalid".into()))?;
+    for line in text.lines() {
+        let fields = line.split_whitespace().collect::<Vec<_>>();
+        if let Some(index) = fields.iter().position(|field| *field == "inet") {
+            if let Some(address) = fields.get(index + 1).and_then(|value| value.split('/').next()) {
+                if let Ok(address) = address.parse::<Ipv4Addr>() {
+                    if !address.is_loopback() && !address.is_unspecified() {
+                        return Ok(address);
+                    }
+                }
+            }
+        }
+    }
+    Err(ApiError::Unavailable("selected interface has no usable IPv4 address".into()))
+}
+
 fn parse_cidr(value: &str) -> Result<Ipv4Cidr, String> {
     let (address, prefix) = value
         .split_once('/')
@@ -664,7 +732,7 @@ fn xml_unescape(value: &str) -> String {
 mod tests {
     use super::{
         cidr_contains, extract_local_element, extract_media_xaddr, extract_profiles, parse_cidr,
-        url_host, validate_onvif_xaddr, xml_unescape,
+        url_host, validate_onvif_xaddr, xml_unescape, valid_discovery_interface,
     };
 
     #[test]
@@ -721,6 +789,14 @@ mod tests {
             xml_unescape(extract_local_element(xml, "Scopes").as_deref().unwrap()),
             "onvif://www.onvif.org/name/Cam&Gate"
         );
+    }
+
+    #[test]
+    fn discovery_interface_names_are_validated() {
+        assert!(valid_discovery_interface("wlan0"));
+        assert!(valid_discovery_interface("wlx001122334455"));
+        assert!(!valid_discovery_interface("../eth0"));
+        assert!(!valid_discovery_interface("eth0;reboot"));
     }
 
     #[test]

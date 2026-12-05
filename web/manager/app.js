@@ -259,6 +259,13 @@
     var configurable = networkDevices.filter(function (device) {
       return (device.kind === "wifi" || device.kind === "ethernet") && device.state !== "не обнаружен";
     });
+    var discoverySelect = $("discovery-interface");
+    var previousDiscovery = discoverySelect.value;
+    discoverySelect.innerHTML = '<option value="">По таблице маршрутизации</option>' + configurable.map(function (device) {
+      return '<option value="' + escapeAttr(device.interface) + '">' +
+        escapeHtml(device.interface + " · " + device.kind) + '</option>';
+    }).join("");
+    if (configurable.some(function (device) { return device.interface === previousDiscovery; })) discoverySelect.value = previousDiscovery;
     var wifiDevices = configurable.filter(function (device) { return device.kind === "wifi"; });
     var wifiSelect = $("wifi-interface");
     var previousWifi = wifiSelect.value;
@@ -568,7 +575,7 @@
   $("discover-onvif").addEventListener("click", async function () {
     var button = $("discover-onvif");
     button.disabled = true;
-    $("discovery-status").textContent = "Отправляю ONVIF WS-Discovery probe (до 8 секунд)…";
+    $("discovery-status").textContent = "Отправляю ONVIF WS-Discovery probe через выбранный адаптер (до 8 секунд)…";
     $("discovery-list").textContent = "";
     try {
       var subnet = $("discovery-subnet").value.trim();
