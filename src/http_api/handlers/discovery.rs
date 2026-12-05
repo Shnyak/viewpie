@@ -169,6 +169,11 @@ pub async fn get_device_info(
     let _permit = DEVICE_INFO_SEMAPHORE
         .try_acquire()
         .map_err(|_| ApiError::Unavailable("ONVIF device query limit reached".into()))?;
+    if request.username.as_deref().is_some_and(str::is_empty)
+        || (request.username.is_none() && request.password.is_some())
+    {
+        return Err(ApiError::bad_request("provide a non-empty username when supplying ONVIF credentials"));
+    }
     let url = reqwest::Url::parse(&request.xaddr)
         .map_err(|_| ApiError::bad_request("invalid ONVIF XAddr"))?;
     if !matches!(url.scheme(), "http" | "https")
