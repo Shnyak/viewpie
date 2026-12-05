@@ -46,7 +46,8 @@ pub fn router(state: AppState) -> Router {
         // Read-only NetworkManager inventory and on-demand Wi-Fi scan.
         .route("/api/network", get(network::status))
         .route("/api/network/wifi/scan", post(network::scan_wifi))
-        // State control\n        .route("/api/pause", post(control::pause))
+        // State control
+        .route("/api/pause", post(control::pause))
         .route("/api/resume", post(control::resume))
         .route("/api/grid", post(control::grid))
         .route("/api/fullscreen", post(control::fullscreen))
