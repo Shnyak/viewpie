@@ -41,6 +41,8 @@ pub enum BridgeError {
     PanelOperation(String),
     #[error("WallVision display operation failed: {0}")]
     DisplayOperation(String),
+    #[error("the active panel cannot be disabled; activate another panel first")]
+    ActivePanelCannotBeDisabled,
     #[error("WallVision command dispatcher is unavailable")]
     DispatcherUnavailable,
 }
@@ -108,6 +110,33 @@ impl MatterCoreAdapter {
             .send(WallCommand::SwitchPanel(panel_id.to_owned()))
             .await
             .map_err(|_| BridgeError::DispatcherUnavailable)
+    }
+
+    /// Map an On/Off-style panel endpoint to exclusive panel selection.
+    ///
+    /// Turning an endpoint on selects that panel. Turning an inactive endpoint
+    /// off is already satisfied. The currently active panel cannot be turned
+    /// off by itself because WallVision always keeps one panel selected.
+    pub async fn set_panel_active(
+        &self,
+        panel_id: &str,
+        on: bool,
+    ) -> Result<(), BridgeError> {
+        self.state
+            .manager
+            .get_panel(panel_id)
+            .await
+            .map_err(|_| BridgeError::UnknownPanel(panel_id.to_owned()))?;
+
+        if on {
+            return self.select_panel(panel_id).await;
+        }
+
+        if self.state.manager.active_id().await == panel_id {
+            return Err(BridgeError::ActivePanelCannotBeDisabled);
+        }
+
+        Ok(())
     }
 
     /// Control the physical display without changing the selected panel.
