@@ -142,3 +142,10 @@
 
 
 2026-12-05T13:52:31Z — IN PROGRESS — staged implementation включает clean-install identity, NetworkManager broker, WPA2/WPA3 profiles, DHCP/static IPv4/IPv6, routes/metrics, per-interface ONVIF discovery, 90s profile rollback с boot recovery, opt-in DNAT с обязательным 90s confirmation, uninstall cleanup, тесты и manual package-build gate — [implementation commit 1b05d4a](https://github.com/Shnyak/wallvision/commit/1b05d4a64467fa86906a1f9274f6dcb06381c9d6). Branch ref не обновлён, CI и hardware validation не запускались.
+
+
+## Build policy
+- Push/PR CI runs tests, formatting and static checks only; it does not build Debian installation packages.
+- Debian armhf/arm64 package builds are gated behind manual workflow_dispatch input build_packages=true.
+- Do not enable that input or create a release tag until all planned WallVision features/modules are implemented and the final test matrix is green.
+- No Dockerfiles, compose configuration or container build scripts remain in the repository.
