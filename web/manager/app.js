@@ -273,6 +273,8 @@
         (device.mac ? '<small>MAC: ' + escapeHtml(device.mac) + '</small>' : '') +
         (device.driver ? '<small>Драйвер: ' + escapeHtml(device.driver) + '</small>' : '') +
         (device.ssid ? '<small>SSID: ' + escapeHtml(device.ssid) + '</small>' : '') +
+        (device.wifi_signal != null ? '<small>Сигнал Wi-Fi: ' + escapeHtml(device.wifi_signal + "%") + '</small>' : '') +
+        (device.wifi_security ? '<small>Защита Wi-Fi: ' + escapeHtml(device.wifi_security) + '</small>' : '') +
         '<small>IP: ' + escapeHtml((device.addresses || []).join(", ") || "—") + '</small>' +
         '<small>Шлюз: ' + escapeHtml(device.gateway || "—") + '</small></div></article>';
     }).join("") || '<p class="muted">NetworkManager не обнаружил сетевых интерфейсов.</p>';
