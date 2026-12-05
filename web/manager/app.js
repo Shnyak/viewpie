@@ -251,6 +251,37 @@
     });
     renderGridEditor();
   };
+  var loadNetwork = async function () {
+    var data = await api("/api/network");
+    $("network-message").textContent = data.message || (data.available ? "NetworkManager доступен. Показаны wlan0 и eth0." : "NetworkManager недоступен.");
+    $("network-devices").innerHTML = (data.devices || []).map(function (device) {
+      var label = device.interface === "wlan0" ? "Wi-Fi" : "Ethernet";
+      return '<article class="list-item"><div><strong>' + escapeHtml(label + " · " + device.interface) + '</strong><small>' +
+        escapeHtml(device.state) + (device.connection ? " · " + escapeHtml(device.connection) : "") + '</small>' +
+        (device.ssid ? '<small>SSID: ' + escapeHtml(device.ssid) + '</small>' : '') +
+        '<small>IP: ' + escapeHtml((device.addresses || []).join(", ") || "—") + '</small>' +
+        '<small>Шлюз: ' + escapeHtml(device.gateway || "—") + '</small></div></article>';
+    }).join("") || '<p class="muted">Интерфейсы eth0 и wlan0 не обнаружены.</p>';
+  };
+  var scanWifi = async function () {
+    $("wifi-scan").disabled = true;
+    $("network-message").textContent = "Сканирование Wi-Fi…";
+    try {
+      var data = await api("/api/network/wifi/scan", { method: "POST" });
+      $("wifi-networks").innerHTML = (data.networks || []).map(function (network) {
+        return '<article class="list-item"><div><strong>' + escapeHtml(network.ssid) + '</strong><small>' +
+          escapeHtml(network.bssid) + (network.channel ? " · канал " + escapeHtml(network.channel) : "") +
+          (network.rate ? " · " + escapeHtml(network.rate) : "") + '</small></div><div class="actions">' +
+          '<span class="status-pill">' + escapeHtml(network.signal == null ? "—" : network.signal + "%") + '</span>' +
+          '<span class="muted">' + escapeHtml(network.security || "Открытая сеть") + '</span>' +
+          (network.in_use ? '<span class="status-pill active-pill">Подключено</span>' : '') +
+          '</div></article>';
+      }).join("") || '<p class="muted">Wi-Fi сети не найдены.</p>';
+      $("network-message").textContent = "Сканирование завершено. Найдено сетей: " + data.networks.length + ".";
+    } catch (error) {
+      $("network-message").textContent = error.message || String(error);
+    } finally { $("wifi-scan").disabled = false; }
+  };
   var loadSettings = async function () {
     var s = await api("/api/settings");
     $("rotation").value = s.rotation_interval;
@@ -289,6 +320,8 @@
     } catch (error) { token = ""; showError("login-error", error); }
   });
   $("refresh").addEventListener("click", function () { refreshAll().then(function () { toast("Данные обновлены."); }).catch(function (e) { toast(e.message, true); }); });
+  $("network-refresh").addEventListener("click", function () { loadNetwork().catch(function (e) { toast(e.message, true); }); });
+  $("wifi-scan").addEventListener("click", scanWifi);
   $("logout").addEventListener("click", async function () {
     try { await fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" }); } catch (_) {}
     token = ""; $("manager").hidden = true; $("login").hidden = false;
@@ -533,6 +566,7 @@
     button.addEventListener("click", function () {
       Array.prototype.forEach.call(document.querySelectorAll(".tab"), function (b) { b.classList.toggle("active", b === button); });
       Array.prototype.forEach.call(document.querySelectorAll(".tab-page"), function (page) { page.hidden = page.id !== "tab-" + button.dataset.tab; });
+      if (button.dataset.tab === "network") loadNetwork().catch(function (error) { $("network-message").textContent = error.message || String(error); });
     });
   });
 }());
