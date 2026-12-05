@@ -800,18 +800,27 @@ def add_forwarding(request):
     state["ip_forward_original"] = original
     state["ip_forward_changed"] = changed
     state["rules"] = original_rules + [rule]
+    prerouting_added = False
+    forward_added = False
     try:
         atomic_json(FORWARDING_STATE_PATH, state)
         start_forwarding_timer(rule_id)
         ensure_nft_chains()
         add_nft_prerouting_rule(rule)
+        prerouting_added = True
         add_nft_forward_rule(rule)
+        forward_added = True
     except Exception as error:
         cleanup_failed = False
         tag = forwarding_comment(rule_id)
-        for chain in ("prerouting", "forward"):
+        if prerouting_added:
             try:
-                delete_nft_rule(chain, tag)
+                delete_nft_rule("prerouting", tag)
+            except BrokerError:
+                cleanup_failed = True
+        if forward_added:
+            try:
+                delete_nft_rule("forward", tag)
             except BrokerError:
                 cleanup_failed = True
         if not cleanup_failed:
@@ -892,11 +901,11 @@ def delete_forwarding(request, stop_timer=True):
     rule = next((item for item in state["rules"] if item.get("id") == rule_id), None)
     if rule is None:
         raise BrokerError("forwarding rule does not exist")
-    if stop_timer:
-        stop_forwarding_timer(rule_id)
     tag = forwarding_comment(rule_id)
     delete_nft_rule("prerouting", tag)
     delete_nft_rule("forward", tag)
+    if stop_timer:
+        stop_forwarding_timer(rule_id)
     state["rules"] = [item for item in state["rules"] if item.get("id") != rule_id]
     if state["rules"]:
         atomic_json(FORWARDING_STATE_PATH, state)
