@@ -59,6 +59,18 @@ class DebianIdentityTests(unittest.TestCase):
         legacy_identity = "view" + "pie"
         self.assertNotIn(legacy_identity, postinst.lower())
 
+    def test_camera_forwarding_is_opt_in_and_confirmed(self):
+        helper = self.read("debian/wallvision-network-helper.py")
+        handler = self.read("src/http_api/handlers/network.rs")
+        routes = self.read("src/http_api/routes.rs")
+        self.assertIn('"ip", "wallvision"', helper)
+        self.assertNotIn('"flush"', helper)
+        self.assertIn("confirmation_token", helper)
+        self.assertIn("def confirm_forwarding", helper)
+        self.assertIn("--rollback-forwarding", helper)
+        self.assertIn("confirmation_token", handler)
+        self.assertIn("/api/network/forwarding/:rule_id/confirm", routes)
+
     def test_remove_script_cleans_wallvision_owned_forwarding(self):
         prerm = self.read("debian/prerm")
         self.assertIn("--remove-network-state", prerm)
