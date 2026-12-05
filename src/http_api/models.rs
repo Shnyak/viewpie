@@ -41,19 +41,79 @@ pub struct CameraDto {
     pub running: bool,
 }
 
-/// Replace RTSP user-info with a non-secret marker before returning a URL
-/// over the HTTP API. The marker is deliberately not a valid credential.
+/// Query parameters that commonly carry credentials or bearer secrets.
+fn sensitive_rtsp_query_key(key: &str) -> bool {
+    matches!(
+        key.trim().to_ascii_lowercase().as_str(),
+        "user"
+            | "username"
+            | "password"
+            | "passwd"
+            | "pwd"
+            | "pass"
+            | "token"
+            | "access_token"
+            | "auth"
+            | "authorization"
+            | "api_key"
+            | "apikey"
+            | "secret"
+            | "credential"
+            | "credentials"
+    )
+}
+
+/// Replace RTSP user-info and credential-like query values with a non-secret
+/// marker before returning a URL over the HTTP API. The marker is deliberately
+/// not a valid credential and is restored server-side on an unchanged edit.
 fn mask_rtsp_credentials(url: &str) -> String {
-    let Some((scheme, rest)) = url.split_once("://") else {
-        return url.to_string();
-    };
-    let authority_end = rest.find('/').unwrap_or(rest.len());
-    let authority = &rest[..authority_end];
-    if let Some((_, host)) = authority.rsplit_once('@') {
-        format!("{scheme}://••••••@{}{}", host, &rest[authority_end..])
+    const MASK: &str = "••••••";
+    let (without_fragment, fragment) = url
+        .split_once('#')
+        .map_or((url, None), |(base, fragment)| (base, Some(fragment)));
+    let (base, query) = without_fragment
+        .split_once('?')
+        .map_or((without_fragment, None), |(base, query)| (base, Some(query)));
+
+    let masked_base = if let Some((scheme, rest)) = base.split_once("://") {
+        let authority_end = rest.find('/').unwrap_or(rest.len());
+        let authority = &rest[..authority_end];
+        if let Some((_, host)) = authority.rsplit_once('@') {
+            format!("{scheme}://{MASK}@{}{}", host, &rest[authority_end..])
+        } else {
+            base.to_string()
+        }
     } else {
-        url.to_string()
+        base.to_string()
+    };
+
+    let masked_query = query.map(|query| {
+        query
+            .split('&')
+            .map(|pair| {
+                let Some((key, _value)) = pair.split_once('=') else {
+                    return pair.to_string();
+                };
+                if sensitive_rtsp_query_key(key) {
+                    format!("{key}={MASK}")
+                } else {
+                    pair.to_string()
+                }
+            })
+            .collect::<Vec<_>>()
+            .join("&")
+    });
+
+    let mut result = masked_base;
+    if let Some(query) = masked_query {
+        result.push('?');
+        result.push_str(&query);
     }
+    if let Some(fragment) = fragment {
+        result.push('#');
+        result.push_str(fragment);
+    }
+    result
 }
 
 impl CameraDto {
