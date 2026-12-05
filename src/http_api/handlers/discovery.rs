@@ -115,8 +115,8 @@ pub async fn discover_onvif(
         let entry = devices.entry(key.clone()).or_insert_with(|| OnvifDevice {
             host: key,
             xaddrs: Vec::new(),
-            types: extract_local_element(&xml, "Types").map(xml_unescape),
-            scopes: extract_local_element(&xml, "Scopes").map(xml_unescape),
+            types: extract_local_element(&xml, "Types").map(|value| xml_unescape(&value)),
+            scopes: extract_local_element(&xml, "Scopes").map(|value| xml_unescape(&value)),
         });
         for address in xaddrs {
             if !entry.xaddrs.contains(&address) {
