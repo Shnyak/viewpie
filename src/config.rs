@@ -420,6 +420,34 @@ impl Config {
         Ok(normalized)
     }
 
+    /// Create a portable backup. Camera URLs are decrypted only in memory and
+    /// the complete YAML payload is protected by a separate backup passphrase.
+    pub(crate) fn create_encrypted_backup(
+        path: &str,
+        passphrase: &str,
+    ) -> Result<Vec<u8>, ConfigError> {
+        let config = Self::load(path)?;
+        let yaml = serde_yaml::to_string(&config)?;
+        secret_store::encrypt_backup(yaml.as_bytes(), passphrase)
+            .map_err(|_| ConfigError::Validation("backup encryption failed".into()))
+    }
+
+    /// Restore a portable backup. Authentication and full config validation happen
+    /// before the destination is touched; save_atomic then re-encrypts camera URLs
+    /// using the destination device's own vault key.
+    pub(crate) fn restore_encrypted_backup(
+        path: &str,
+        backup: &[u8],
+        passphrase: &str,
+    ) -> Result<(), ConfigError> {
+        let plaintext = secret_store::decrypt_backup(backup, passphrase)
+            .map_err(|_| ConfigError::Validation("backup authentication failed".into()))?;
+        let yaml = String::from_utf8(plaintext)
+            .map_err(|_| ConfigError::Validation("backup payload is invalid".into()))?;
+        let config = Self::from_yaml(&yaml)?;
+        config.save_atomic(path)
+    }
+
     /// Persist this validated configuration without exposing a partially written YAML file.
     ///
     /// The temporary file is created beside the destination so rename is atomic
@@ -877,6 +905,73 @@ panels:
         assert_eq!(
             loaded.feeds["yard"].url,
             format!("rtsp://{secret}@10.0.0.5/yard_sub")
+        );
+    }
+
+    #[test]
+    fn encrypted_backup_restores_credentials_with_destination_vault_key() {
+        let secret = "operator:backup-secret";
+        let yaml = SAMPLE.replace(
+            "rtsp://10.0.0.5/yard_sub",
+            &format!("rtsp://{secret}@10.0.0.5/yard_sub"),
+        );
+        let source = tempfile::tempdir().unwrap();
+        let source_path = source.path().join("wallvision.yaml");
+        let source_config = Config::from_yaml(&yaml).unwrap();
+        source_config.save_atomic(source_path.to_str().unwrap()).unwrap();
+
+        let backup = Config::create_encrypted_backup(
+            source_path.to_str().unwrap(),
+            "a-long-backup-passphrase",
+        )
+        .unwrap();
+        assert!(!String::from_utf8_lossy(&backup).contains(secret));
+
+        let destination = tempfile::tempdir().unwrap();
+        let destination_path = destination.path().join("wallvision.yaml");
+        Config::restore_encrypted_backup(
+            destination_path.to_str().unwrap(),
+            &backup,
+            "a-long-backup-passphrase",
+        )
+        .unwrap();
+
+        let restored = Config::load(destination_path.to_str().unwrap()).unwrap();
+        assert_eq!(
+            restored.feeds["yard"].url,
+            format!("rtsp://{secret}@10.0.0.5/yard_sub")
+        );
+        let stored = std::fs::read_to_string(destination_path).unwrap();
+        assert!(!stored.contains(secret));
+        assert!(stored.contains("wv1:"));
+    }
+
+    #[test]
+    fn encrypted_backup_restore_rejects_wrong_passphrase_without_touching_destination() {
+        let source = tempfile::tempdir().unwrap();
+        let source_path = source.path().join("wallvision.yaml");
+        Config::from_yaml(SAMPLE)
+            .unwrap()
+            .save_atomic(source_path.to_str().unwrap())
+            .unwrap();
+        let backup = Config::create_encrypted_backup(
+            source_path.to_str().unwrap(),
+            "a-long-backup-passphrase",
+        )
+        .unwrap();
+
+        let destination = tempfile::tempdir().unwrap();
+        let destination_path = destination.path().join("wallvision.yaml");
+        std::fs::write(&destination_path, "keep existing config").unwrap();
+        assert!(Config::restore_encrypted_backup(
+            destination_path.to_str().unwrap(),
+            &backup,
+            "another-long-passphrase",
+        )
+        .is_err());
+        assert_eq!(
+            std::fs::read_to_string(destination_path).unwrap(),
+            "keep existing config"
         );
     }
 
