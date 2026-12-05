@@ -284,7 +284,7 @@ pub async fn login(
     LOGIN_ATTEMPTS.lock().expect("login rate-limit mutex poisoned").clear();
     let token = make_session();
     let mut response = (StatusCode::OK, Json(serde_json::json!({"ok": true}))).into_response();
-    response.headers_mut().insert(SET_COOKIE, cookie_header(&token, &request).parse().unwrap());
+    response.headers_mut().insert(SET_COOKIE, cookie_header(&token, &headers).parse().unwrap());
     Ok(response)
 }
 
