@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Read-only NetworkManager inventory for the Web Manager.
-//! Mutating network configuration is deliberately implemented separately.
+//! NetworkManager inventory and controlled configuration through the privileged broker.
 use std::{process::Stdio, time::Duration};
 
 use serde::de::DeserializeOwned;

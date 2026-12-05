@@ -344,6 +344,7 @@
     $("network-ipv6-method").value = "auto";
     $("network-ipv4-metric").value = "100";
     $("network-ipv6-metric").value = "100";
+    $("network-autoconnect-priority").value = "100";
     $("network-config-error").textContent = "";
     var isWifi = device.kind === "wifi";
     $("network-ssid-wrap").hidden = !isWifi;
@@ -542,9 +543,16 @@
       await navigator.clipboard.writeText(value);
       toast("ID и одноразовый код скопированы.");
     } catch (_) {
-      $("network-transaction-token").focus();
-      $("network-transaction-token").select();
-      toast("Скопируйте ID и код вручную.");
+      var temporary = document.createElement("textarea");
+      temporary.value = value;
+      temporary.setAttribute("readonly", "");
+      temporary.style.position = "absolute";
+      temporary.style.left = "-9999px";
+      document.body.appendChild(temporary);
+      temporary.select();
+      var copied = document.execCommand("copy");
+      temporary.remove();
+      toast(copied ? "ID и одноразовый код скопированы." : "Скопируйте ID и код вручную.");
     }
   };
   var scanWifi = async function () {
