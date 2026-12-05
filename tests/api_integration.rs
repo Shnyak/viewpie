@@ -116,6 +116,16 @@ fn request_without_token(method: &str, path: &str, body: Option<&str>) -> Reply 
 }
 
 fn request_with_token(method: &str, path: &str, body: Option<&str>, token: Option<&str>) -> Reply {
+    request_with_origin(method, path, body, token, None)
+}
+
+fn request_with_origin(
+    method: &str,
+    path: &str,
+    body: Option<&str>,
+    token: Option<&str>,
+    origin: Option<&str>,
+) -> Reply {
     let addr = server_addr();
     let mut stream = TcpStream::connect(&addr).expect("connect to headless server");
     stream
@@ -124,13 +134,16 @@ fn request_with_token(method: &str, path: &str, body: Option<&str>, token: Optio
     let authorization = token
         .map(|value| format!("Authorization: Bearer {value}\r\n"))
         .unwrap_or_default();
+    let origin = origin
+        .map(|value| format!("Origin: {value}\r\n"))
+        .unwrap_or_default();
     let req = match body {
         Some(b) => format!(
-            "{method} {path} HTTP/1.1\r\nHost: {addr}\r\nContent-Type: application/json\r\n{authorization}Content-Length: {}\r\nConnection: close\r\n\r\n{b}",
+            "{method} {path} HTTP/1.1\r\nHost: {addr}\r\n{origin}Content-Type: application/json\r\n{authorization}Content-Length: {}\r\nConnection: close\r\n\r\n{b}",
             b.len()
         ),
         None => format!(
-            "{method} {path} HTTP/1.1\r\nHost: {addr}\r\n{authorization}Connection: close\r\n\r\n"
+            "{method} {path} HTTP/1.1\r\nHost: {addr}\r\n{origin}{authorization}Connection: close\r\n\r\n"
         ),
     };
     stream.write_all(req.as_bytes()).expect("write request");
@@ -290,12 +303,15 @@ fn t00_manager_reads_are_public_but_camera_mutations_require_authorization() {
         request_with_token("GET", "/api/cameras", None, Some("wrong-token")).status,
         200
     );
-    // Creating a camera remains protected until a master session or service token is supplied.
+    // Same-origin browser requests do not bypass the master-session gate for camera writes.
+    let same_origin = format!("http://{}", server_addr());
     assert_eq!(
-        request_without_token(
+        request_with_origin(
             "POST",
             "/api/cameras",
-            Some(r#"{"name":"unauthorized","url":"rtsp://127.0.0.1:1/test"}"#)
+            Some(r#"{"name":"unauthorized","url":"rtsp://127.0.0.1:1/test"}"#),
+            None,
+            Some(&same_origin),
         )
         .status,
         401
@@ -621,9 +637,39 @@ fn t10_backup_export_restore_is_encrypted_non_cacheable_and_atomic_on_failure() 
         .is_some_and(|value| value.contains("wallvision-backup.wvb")));
     assert!(!export.raw_body.is_empty());
 
-    // An unauthenticated browser/API client cannot export the private config.
+    // A request without an API token or browser Origin is rejected.
     let unauthenticated = request_without_token("POST", "/api/backup/export", Some(&export_body));
     assert_eq!(unauthenticated.status, 401);
+
+    // The Web Manager can export with its same-origin browser context and backup
+    // passphrase; this does not require the camera-configuration master session.
+    let same_origin = format!("http://{}", server_addr());
+    let browser_export = request_with_origin(
+        "POST",
+        "/api/backup/export",
+        Some(&export_body),
+        None,
+        Some(&same_origin),
+    );
+    assert_eq!(
+        browser_export.status, 200,
+        "same-origin browser export failed: {}",
+        browser_export.body
+    );
+    assert_eq!(
+        browser_export.headers.get("cache-control").map(String::as_str),
+        Some("no-store, private")
+    );
+
+    // A cross-origin browser cannot use the same maintenance endpoint.
+    let cross_origin = request_with_origin(
+        "POST",
+        "/api/backup/export",
+        Some(&export_body),
+        None,
+        Some("https://attacker.example"),
+    );
+    assert_eq!(cross_origin.status, 403);
 
     // A failed restore must not replace the current config.
     let create = request(
@@ -677,7 +723,13 @@ fn t10_backup_export_restore_is_encrypted_non_cacheable_and_atomic_on_failure() 
         "backup_base64": encode_block(&export.raw_body)
     })
     .to_string();
-    let restored = request("POST", "/api/backup/restore", Some(&restore_body));
+    let restored = request_with_origin(
+        "POST",
+        "/api/backup/restore",
+        Some(&restore_body),
+        None,
+        Some(&same_origin),
+    );
     assert_eq!(restored.status, 200, "restore failed: {}", restored.body);
     assert_eq!(restored.json()["ok"], true);
     assert_eq!(restored.json()["restart_required"], true);
