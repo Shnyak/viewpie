@@ -257,17 +257,21 @@ def validate_profile_request(request):
     if kind == "wifi":
         if not isinstance(ssid, str) or not ssid or len(ssid.encode("utf-8")) > 32 or any(ord(c) < 32 for c in ssid):
             raise BrokerError("invalid Wi-Fi SSID")
-        if security not in ("open", "wpa-psk"):
+        if security not in ("open", "wpa-psk", "sae"):
             raise BrokerError("unsupported Wi-Fi security mode")
         if security == "open" and password not in (None, ""):
             raise BrokerError("open Wi-Fi must not include a password")
-        if security == "wpa-psk":
+        if security in ("wpa-psk", "sae"):
             if not isinstance(password, str):
                 raise BrokerError("Wi-Fi password is required")
-            valid_passphrase = 8 <= len(password.encode("utf-8")) <= 63 and all(32 <= ord(c) <= 126 for c in password)
-            valid_hex = len(password) == 64 and all(c in "0123456789abcdefABCDEF" for c in password)
-            if not (valid_passphrase or valid_hex):
-                raise BrokerError("Wi-Fi password must be a WPA2 passphrase or 64-digit PSK")
+            encoded_length = len(password.encode("utf-8"))
+            if security == "wpa-psk":
+                valid_passphrase = 8 <= encoded_length <= 63 and all(32 <= ord(c) <= 126 for c in password)
+                valid_hex = len(password) == 64 and all(c in "0123456789abcdefABCDEF" for c in password)
+                if not (valid_passphrase or valid_hex):
+                    raise BrokerError("Wi-Fi password must be a WPA2 passphrase or 64-digit PSK")
+            elif not (1 <= encoded_length <= 63 and all(ord(c) >= 32 for c in password)):
+                raise BrokerError("Wi-Fi SAE password must contain 1 to 63 UTF-8 bytes")
     elif any(key in request for key in ("ssid", "security", "password")):
         raise BrokerError("Wi-Fi fields are not valid for Ethernet")
     return {
@@ -333,8 +337,12 @@ def build_keyfile(profile):
         lines.append("[ethernet]")
     else:
         lines.extend(["[wifi]", "mode=infrastructure", "ssid=" + keyfile_escape(profile["ssid"])])
-        if profile["security"] == "wpa-psk":
-            lines.extend(["[wifi-security]", "key-mgmt=wpa-psk", "psk=" + keyfile_escape(profile["password"])])
+        if profile["security"] in ("wpa-psk", "sae"):
+            lines.extend([
+                "[wifi-security]",
+                "key-mgmt=" + ("sae" if profile["security"] == "sae" else "wpa-psk"),
+                "psk=" + keyfile_escape(profile["password"]),
+            ])
     lines.extend(ip_keyfile_section("ipv4", profile["ipv4"]))
     lines.extend(ip_keyfile_section("ipv6", profile["ipv6"]))
     return "\n".join(lines) + "\n"

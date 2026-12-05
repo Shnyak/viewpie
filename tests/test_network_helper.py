@@ -122,6 +122,17 @@ class NetworkBrokerTests(unittest.TestCase):
                 self.assertNotIn(secret, json.dumps(state))
                 self.assertEqual(state["token_sha256"], hashlib.sha256(result["token"].encode()).hexdigest())
 
+    def test_wpa3_sae_uses_sae_key_management(self):
+        profile = helper.validate_profile_request({
+            "op": "apply_profile", "interface": "wlan0", "expected_mac": "",
+            "kind": "wifi", "ssid": "WPA3-only", "security": "sae",
+            "password": "sae-password", "ipv4": {"method": "auto"},
+        })
+        profile["candidate_uuid"] = "11111111-2222-3333-4444-555555555555"
+        keyfile = helper.build_keyfile(profile)
+        self.assertIn("key-mgmt=sae", keyfile)
+        self.assertIn("psk=sae-password", keyfile)
+
     def test_stale_adapter_mac_is_rejected_before_profile_write(self):
         with patch.object(helper, "device_snapshot", return_value={
             "kind": "ethernet", "mac": "00:11:22:33:44:55", "connection_uuid": "old"

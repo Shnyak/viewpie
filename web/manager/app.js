@@ -339,7 +339,10 @@
     $("network-config-kind").value = device.kind;
     $("network-config-mac").value = device.mac || "";
     $("network-config-ssid").value = ssid || device.ssid || "";
-    $("network-config-security").value = security || (device.wifi_security ? "wpa-psk" : "open");
+    var deviceSecurity = device.wifi_security || "";
+    $("network-config-security").value = security || (deviceSecurity
+      ? (/WPA3|SAE/i.test(deviceSecurity) ? "sae" : "wpa-psk")
+      : "open");
     $("network-ipv4-method").value = "auto";
     $("network-ipv6-method").value = "auto";
     $("network-ipv4-metric").value = "100";
@@ -567,14 +570,16 @@
       });
       $("wifi-networks").innerHTML = (data.networks || []).map(function (network) {
         var safeSsid = escapeAttr(network.ssid);
-        var secured = !!(network.security && network.security !== "--");
+        var networkSecurity = network.security || "";
+        var secured = !!(networkSecurity && networkSecurity !== "--");
+        var securityMode = /WPA3|SAE/i.test(networkSecurity) ? "sae" : "wpa-psk";
         return '<article class="list-item"><div><strong>' + escapeHtml(network.ssid) + '</strong><small>' +
           escapeHtml(network.bssid) + (network.channel ? " · канал " + escapeHtml(network.channel) : "") +
           (network.rate ? " · " + escapeHtml(network.rate) : "") + '</small></div><div class="actions">' +
           '<span class="status-pill">' + escapeHtml(network.signal == null ? "—" : network.signal + "%") + '</span>' +
           '<span class="muted">' + escapeHtml(network.security || "Открытая сеть") + '</span>' +
           (network.in_use ? '<span class="status-pill active-pill">Подключено</span>' : '') +
-          '<button type="button" class="secondary" data-wifi-ssid="' + safeSsid + '" data-wifi-security="' + (secured ? "wpa-psk" : "open") + '">Подключить</button>' +
+          '<button type="button" class="secondary" data-wifi-ssid="' + safeSsid + '" data-wifi-security="' + (secured ? securityMode : "open") + '">Подключить</button>' +
           '</div></article>';
       }).join("") || '<p class="muted">Wi-Fi сети не найдены.</p>';
       $("network-message").textContent = "Сканирование " + data.interface + " завершено. Найдено сетей: " + data.networks.length + ".";
