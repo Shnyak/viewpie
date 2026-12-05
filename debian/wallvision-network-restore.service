@@ -1,5 +1,5 @@
 [Unit]
-Description=Restore explicitly configured WallVision port forwarding rules
+Description=Restore and roll back pending WallVision network state
 After=NetworkManager.service nftables.service
 Wants=NetworkManager.service
 
