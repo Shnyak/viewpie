@@ -52,6 +52,17 @@ class NetworkBrokerTests(unittest.TestCase):
             helper.validate_ip_settings({"method": "manual", "addresses": ["2001:db8::1/64"]}, 4)
         with self.assertRaises(helper.BrokerError):
             helper.validate_ip_settings({"method": "auto", "gateway": "192.168.1.1"}, 4)
+        routes = helper.validate_ip_settings({
+            "method": "auto",
+            "routes": [{"destination": "10.20.0.0/16", "next_hop": "192.168.1.1", "metric": 200}],
+        }, 4)
+        self.assertEqual(routes["routes"][0]["metric"], 200)
+        self.assertIn("route1=10.20.0.0/16,192.168.1.1,200", helper.ip_keyfile_section("ipv4", routes))
+        with self.assertRaises(helper.BrokerError):
+            helper.validate_ip_settings({
+                "method": "auto",
+                "routes": [{"destination": "2001:db8::/64", "next_hop": "192.168.1.1"}],
+            }, 4)
 
     def test_keyfile_escaping_handles_glib_special_characters(self):
         self.assertEqual(helper.keyfile_escape(" office;west\\ap "), "\\soffice\\;west\\\\ap\\s")

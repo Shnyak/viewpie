@@ -495,6 +495,15 @@ mod tests {
 
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
+pub struct NetworkStaticRouteRequest {
+    pub destination: String,
+    pub next_hop: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub metric: Option<u32>,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
 pub struct IpSettingsRequest {
     pub method: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -505,6 +514,8 @@ pub struct IpSettingsRequest {
     pub dns: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub route_metric: Option<u32>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub routes: Vec<NetworkStaticRouteRequest>,
 }
 
 #[derive(Debug, Deserialize, Serialize)]

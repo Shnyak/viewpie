@@ -336,6 +336,13 @@
   var parseNetworkList = function (value) {
     return value.split(/[,\n]/).map(function (item) { return item.trim(); }).filter(Boolean);
   };
+  var parseNetworkRoutes = function (value) {
+    return value.split(/[\n;]/).map(function (line) {
+      var match = line.trim().match(/^(\S+)\s+via\s+(\S+)(?:\s+metric\s+(\d+))?$/i);
+      if (!match) return null;
+      return { destination: match[1], next_hop: match[2], metric: match[3] ? Number(match[3]) : 100 };
+    }).filter(Boolean);
+  };
   var updateNetworkIpFields = function () {
     var v4 = $("network-ipv4-method").value === "manual";
     var v6 = $("network-ipv6-method").value === "manual";
@@ -343,10 +350,12 @@
     $("network-ipv4-gateway").disabled = !v4;
     $("network-ipv4-dns").disabled = !v4;
     $("network-ipv4-metric").disabled = $("network-ipv4-method").value === "disabled";
+    $("network-ipv4-routes").disabled = $("network-ipv4-method").value === "disabled";
     $("network-ipv6-addresses").disabled = !v6;
     $("network-ipv6-gateway").disabled = !v6;
     $("network-ipv6-dns").disabled = !v6;
     $("network-ipv6-metric").disabled = $("network-ipv6-method").value === "ignore";
+    $("network-ipv6-routes").disabled = $("network-ipv6-method").value === "ignore";
   };
   var submitNetworkConfig = async function (event) {
     event.preventDefault();
@@ -361,13 +370,19 @@
       ipv4.gateway = $("network-ipv4-gateway").value.trim() || undefined;
       ipv4.dns = parseNetworkList($("network-ipv4-dns").value);
     }
-    if (ipv4Method !== "disabled" && $("network-ipv4-metric").value !== "") ipv4.route_metric = Number($("network-ipv4-metric").value);
+    if (ipv4Method !== "disabled") {
+      if ($("network-ipv4-metric").value !== "") ipv4.route_metric = Number($("network-ipv4-metric").value);
+      ipv4.routes = parseNetworkRoutes($("network-ipv4-routes").value);
+    }
     if (ipv6Method === "manual") {
       ipv6.addresses = parseNetworkList($("network-ipv6-addresses").value);
       ipv6.gateway = $("network-ipv6-gateway").value.trim() || undefined;
       ipv6.dns = parseNetworkList($("network-ipv6-dns").value);
     }
-    if (ipv6Method !== "ignore" && $("network-ipv6-metric").value !== "") ipv6.route_metric = Number($("network-ipv6-metric").value);
+    if (ipv6Method !== "ignore") {
+      if ($("network-ipv6-metric").value !== "") ipv6.route_metric = Number($("network-ipv6-metric").value);
+      ipv6.routes = parseNetworkRoutes($("network-ipv6-routes").value);
+    }
     var payload = {
       interface: $("network-config-interface").value,
       expected_mac: $("network-config-mac").value,
