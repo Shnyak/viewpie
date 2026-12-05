@@ -89,12 +89,28 @@ pub async fn create_camera(
 pub async fn update_camera(
     State(state): State<AppState>,
     Path(name): Path<String>,
-    Json(dto): Json<CameraDto>,
+    Json(mut dto): Json<CameraDto>,
 ) -> Result<Json<OkResponse>, ApiError> {
     if dto.name != name {
         return Err(ApiError::bad_request(
             "camera name in the request body must match the URL",
         ));
+    }
+    let _config_guard = state.config_update_lock.lock().await;
+    if state.feeds_pool.get(&name).await.is_none() {
+        return Err(ApiError::not_found(format!("camera {name:?} not found")));
+    }
+    let users = state.manager.panels_using_camera(&name).await;
+    let old_config = state.config.read().await.clone();
+    if let Some(previous) = old_config.feeds.get(&name) {
+        dto.url = restore_masked_credentials(&dto.url, &previous.url);
+        dto.fullscreen_url = dto.fullscreen_url.as_deref().map(|incoming| {
+            previous
+                .fullscreen_url
+                .as_deref()
+                .map(|old| restore_masked_credentials(incoming, old))
+                .unwrap_or_else(|| incoming.to_string())
+        });
     }
     if dto.url.is_empty() || (!dto.url.starts_with("rtsp://") && !dto.url.starts_with("rtspt://")) {
         return Err(ApiError::bad_request("camera url must be an rtsp:// URL"));
@@ -108,12 +124,6 @@ pub async fn update_camera(
             "fullscreen_url must be an rtsp:// URL",
         ));
     }
-    let _config_guard = state.config_update_lock.lock().await;
-    if state.feeds_pool.get(&name).await.is_none() {
-        return Err(ApiError::not_found(format!("camera {name:?} not found")));
-    }
-    let users = state.manager.panels_using_camera(&name).await;
-    let old_config = state.config.read().await.clone();
     let mut candidate = old_config.clone();
     candidate.feeds.insert(name.clone(), dto.to_feed_config());
     candidate.validate()?;
@@ -300,6 +310,32 @@ pub async fn test_camera(
     }
 }
 
+
+/// Restore an existing credential when a masked API URL is submitted unchanged.
+/// This lets the UI edit host/path without ever reading the password.
+fn restore_masked_credentials(incoming: &str, previous: &str) -> String {
+    const MASK: &str = "••••••@";
+    if !incoming.contains(MASK) {
+        return incoming.to_string();
+    }
+    let Some((scheme, incoming_rest)) = incoming.split_once("://") else {
+        return incoming.to_string();
+    };
+    let Some((previous_scheme, previous_rest)) = previous.split_once("://") else {
+        return incoming.to_string();
+    };
+    if scheme != previous_scheme {
+        return incoming.to_string();
+    }
+    let Some((previous_userinfo, previous_host)) = previous_rest.split_once('@') else {
+        return incoming.to_string();
+    };
+    let Some((_, incoming_after_mask)) = incoming_rest.split_once(MASK) else {
+        return incoming.to_string();
+    };
+    format!("{scheme}://{previous_userinfo}@{incoming_after_mask}")
+}
+
 /// Probe an RTSP URL: resolve host, open the TCP port (default 554) and
 /// send an RTSP `OPTIONS` request, validating that we get an `RTSP/1.0`
 /// response back. On ARM builds this is supplemented by pulling one frame
@@ -351,6 +387,24 @@ async fn probe_rtsp(url: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn masked_url_preserves_existing_credentials() {
+        assert_eq!(
+            restore_masked_credentials(
+                "rtsp://••••••@10.0.0.6/stream2",
+                "rtsp://viewer:secret@10.0.0.5/stream1"
+            ),
+            "rtsp://viewer:secret@10.0.0.6/stream2"
+        );
+        assert_eq!(
+            restore_masked_credentials(
+                "rtsp://new:password@10.0.0.6/stream2",
+                "rtsp://viewer:secret@10.0.0.5/stream1"
+            ),
+            "rtsp://new:password@10.0.0.6/stream2"
+        );
+    }
 
     #[tokio::test]
     async fn probe_rejects_garbage_urls() {
