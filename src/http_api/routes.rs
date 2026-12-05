@@ -9,7 +9,7 @@ use axum::routing::{get, post, put};
 use axum::Router;
 
 use crate::http_api::handlers::{
-    cameras, control, discovery, panels, restart, settings, status, update,
+    cameras, control, discovery, network, panels, restart, settings, status, update,
 };
 use crate::http_api::manager;
 use crate::http_api::state::AppState;
@@ -43,8 +43,7 @@ pub fn router(state: AppState) -> Router {
             "/api/discovery/onvif/stream-uri",
             post(discovery::get_stream_uri),
         )
-        // State control
-        .route("/api/pause", post(control::pause))
+        // Read-only NetworkManager inventory and on-demand Wi-Fi scan.\n        .route("/api/network", get(network::status))\n        .route("/api/network/wifi/scan", post(network::scan_wifi))\n        // State control\n        .route("/api/pause", post(control::pause))
         .route("/api/resume", post(control::resume))
         .route("/api/grid", post(control::grid))
         .route("/api/fullscreen", post(control::fullscreen))
