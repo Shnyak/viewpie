@@ -1,18 +1,86 @@
 // This file contains modifications generated with assistance from Qwen AI
-// Original project: https://github.com/snoack/viewpie
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Axum route table for the REST API.
 
+use axum::extract::DefaultBodyLimit;
 use axum::middleware;
 use axum::routing::{get, post, put};
 use axum::Router;
 
-use crate::http_api::handlers::{cameras, control, panels, restart, settings, status, update};
+use crate::http_api::handlers::{
+    backup, cameras, control, discovery, network, nvr_discovery, panels, restart, settings, status,
+    update,
+};
+use crate::http_api::manager;
 use crate::http_api::state::AppState;
 
 pub fn router(state: AppState) -> Router {
     Router::new()
+        // Portable backups are encrypted with an independent backup passphrase.
+        .route(
+            "/api/backup/export",
+            axum::routing::post(backup::export_backup),
+        )
+        .route(
+            "/api/backup/restore",
+            axum::routing::post(backup::restore_backup)
+                .layer(DefaultBodyLimit::max(24 * 1024 * 1024)),
+        )
+        // Static Manager shell is public; data/action routes remain authenticated.
+        .route("/manager", get(manager::index))
+        .route("/manager/", get(manager::index))
+        .route("/manager/assets/app.js", get(manager::app_js))
+        .route("/manager/assets/app.css", get(manager::app_css))
+        // Public login state and one-time bearer-bootstrapped master-password setup.
+        .route("/api/auth/status", get(crate::http_api::auth::auth_status))
+        .route(
+            "/api/auth/setup",
+            post(crate::http_api::auth::setup_master_password),
+        )
+        .route("/api/auth/login", post(crate::http_api::auth::login))
+        .route("/api/auth/logout", post(crate::http_api::auth::logout))
+        // On-demand ONVIF multicast discovery (bounded, no credential guessing).
+        .route("/api/discovery/onvif", post(discovery::discover_onvif))
+        .route(
+            "/api/discovery/onvif/device-info",
+            post(discovery::get_device_info),
+        )
+        .route(
+            "/api/discovery/onvif/profiles",
+            post(discovery::get_media_profiles),
+        )
+        .route(
+            "/api/discovery/onvif/stream-uri",
+            post(discovery::get_stream_uri),
+        )
+        .route(
+            "/api/discovery/nvr/channels",
+            post(nvr_discovery::discover_nvr_channels).layer(DefaultBodyLimit::max(16 * 1024)),
+        )
+        // Read-only NetworkManager inventory and on-demand Wi-Fi scan.
+        .route("/api/network", get(network::status))
+        .route("/api/network/wifi/scan", post(network::scan_wifi))
+        .route("/api/network/apply", post(network::apply_profile))
+        .route("/api/network/confirm", post(network::confirm_profile))
+        .route("/api/network/rollback", post(network::rollback_profile))
+        .route("/api/network/profiles", get(network::saved_profiles))
+        .route(
+            "/api/network/forwarding",
+            get(network::list_forwarding).post(network::add_forwarding),
+        )
+        .route(
+            "/api/network/forwarding/:rule_id",
+            axum::routing::delete(network::delete_forwarding),
+        )
+        .route(
+            "/api/network/forwarding/:rule_id/confirm",
+            post(network::confirm_forwarding),
+        )
+        .route(
+            "/api/network/profiles/:uuid",
+            put(network::set_profile_priority).delete(network::delete_saved_profile),
+        )
         // State control
         .route("/api/pause", post(control::pause))
         .route("/api/resume", post(control::resume))
@@ -55,7 +123,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/update/check", get(update::check))
         .route("/api/update/status", get(update::update_status))
         .route("/api/update/install", post(update::install))
-        // Every API endpoint is private: camera metadata and snapshots are sensitive too.
+        // Camera metadata is redacted. Only camera configuration mutations require a master-password session; the Manager is intended for a trusted private LAN.
         .layer(middleware::from_fn(
             crate::http_api::auth::require_api_token,
         ))

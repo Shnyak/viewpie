@@ -1,5 +1,4 @@
 // This file contains modifications generated with assistance from Qwen AI
-// Original project: https://github.com/snoack/viewpie
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Embedded HTTP REST API (axum, port 8080 by default).
@@ -14,6 +13,7 @@
 pub mod auth;
 pub mod errors;
 pub mod handlers;
+pub mod manager;
 pub mod models;
 pub mod routes;
 pub mod state;

@@ -1,8 +1,7 @@
 // This file contains modifications generated with assistance from Qwen AI
-// Original project: https://github.com/snoack/viewpie
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! viewpie entry point.
+//! WallVision entry point.
 //!
 //! Loads the YAML configuration, chooses a display backend (real KMS/DRM on
 //! Raspberry Pi, headless elsewhere), starts the embedded HTTP API on
@@ -31,7 +30,6 @@ fn main() -> anyhow::Result<()> {
         .nth(1)
         .unwrap_or_else(|| DEFAULT_CONFIG_PATH.to_string());
     let bind: SocketAddr = std::env::var("WALLVISION_API_BIND")
-        .or_else(|_| std::env::var("VIEWPIE_API_BIND"))
         .ok()
         .and_then(|v| v.parse().ok())
         .unwrap_or_else(|| DEFAULT_API_BIND.parse().unwrap());
@@ -70,12 +68,10 @@ fn main() -> anyhow::Result<()> {
     // backend replaces it with the detected connector mode.
     let resolution = Resolution {
         width: std::env::var("WALLVISION_WIDTH")
-            .or_else(|_| std::env::var("VIEWPIE_WIDTH"))
             .ok()
             .and_then(|v| v.parse().ok())
             .unwrap_or(1920),
         height: std::env::var("WALLVISION_HEIGHT")
-            .or_else(|_| std::env::var("VIEWPIE_HEIGHT"))
             .ok()
             .and_then(|v| v.parse().ok())
             .unwrap_or(1080),

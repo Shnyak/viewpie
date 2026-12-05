@@ -2,7 +2,7 @@
 name = "wallvision"
 version = "0.3.7"
 edition = "2021"
-description = "WallVision camera wall, based on snoack/viewpie, with HTTP REST API, panels and dynamic configuration"
+description = "WallVision camera wall with HTTP REST API, panels and dynamic configuration"
 license = "GPL-3.0-or-later"
 repository = "https://github.com/Shnyak/wallvision"
 default-run = "wallvision"
@@ -40,6 +40,7 @@ uuid = { version = "1", features = ["v4"] }
 yaml-rust2 = { version = "0.13", optional = true }
 rustix = { version = "1", features = ["event"], optional = true }
 libc = "0.2"
+openssl = "0.10"
 fontdue = { version = "0.9.4", default-features = false, features = ["std"], optional = true }
 
 [features]

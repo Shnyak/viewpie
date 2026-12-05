@@ -1,11 +1,15 @@
 // This file contains modifications generated with assistance from Qwen AI
-// Original project: https://github.com/snoack/viewpie
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Endpoint handlers grouped by resource.
 
+pub mod backup;
 pub mod cameras;
 pub mod control;
+pub mod discovery;
+pub mod network;
+pub mod nvr_discovery;
+pub mod onvif_auth;
 pub mod panels;
 pub mod restart;
 pub mod settings;

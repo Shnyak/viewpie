@@ -1,0 +1,404 @@
+"""Security and transaction tests for the privileged NetworkManager broker."""
+import hashlib
+import importlib.util
+import json
+import socket
+import struct
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+SPEC = importlib.util.spec_from_file_location(
+    "wallvision_network_helper", ROOT / "debian" / "wallvision-network-helper.py"
+)
+helper = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(helper)
+
+
+class FakeConnection:
+    def __init__(self, chunks, uid=1001):
+        self.chunks = list(chunks)
+        self.uid = uid
+
+    def settimeout(self, value):
+        self.timeout = value
+
+    def recv(self, _size):
+        return self.chunks.pop(0) if self.chunks else b""
+
+    def getsockopt(self, _level, _option, _size):
+        return struct.pack("3i", 123, self.uid, 1001)
+
+
+class NetworkBrokerTests(unittest.TestCase):
+    def test_interface_validation_rejects_shell_metacharacters(self):
+        self.assertEqual(helper.validate_interface("wlx001122334455"), "wlx001122334455")
+        for value in ("", "eth0;reboot", "../eth0", "a" * 16, "eth0\n"):
+            with self.assertRaises(helper.BrokerError):
+                helper.validate_interface(value)
+
+    def test_ip_settings_validate_family_and_manual_requirements(self):
+        valid = helper.validate_ip_settings(
+            {"method": "manual", "addresses": ["192.168.10.5/24"],
+             "gateway": "192.168.10.1", "dns": ["1.1.1.1"], "route_metric": 50}, 4
+        )
+        self.assertEqual(valid["addresses"], ["192.168.10.5/24"])
+        with self.assertRaises(helper.BrokerError):
+            helper.validate_ip_settings({"method": "manual"}, 4)
+        with self.assertRaises(helper.BrokerError):
+            helper.validate_ip_settings({"method": "manual", "addresses": ["2001:db8::1/64"]}, 4)
+        with self.assertRaises(helper.BrokerError):
+            helper.validate_ip_settings({"method": "auto", "gateway": "192.168.1.1"}, 4)
+        routes = helper.validate_ip_settings({
+            "method": "auto",
+            "routes": [{"destination": "10.20.0.0/16", "next_hop": "192.168.1.1", "metric": 200}],
+        }, 4)
+        self.assertEqual(routes["routes"][0]["metric"], 200)
+        self.assertIn("route1=10.20.0.0/16,192.168.1.1,200", helper.ip_keyfile_section("ipv4", routes))
+        with self.assertRaises(helper.BrokerError):
+            helper.validate_ip_settings({
+                "method": "auto",
+                "routes": [{"destination": "2001:db8::/64", "next_hop": "192.168.1.1"}],
+            }, 4)
+
+    def test_keyfile_escaping_handles_glib_special_characters(self):
+        self.assertEqual(helper.keyfile_escape(" office;west\\ap "), "\\soffice\\;west\\\\ap\\s")
+        with self.assertRaises(helper.BrokerError):
+            helper.keyfile_escape("bad\x00value")
+
+    def test_request_schema_rejects_unknown_fields(self):
+        with self.assertRaises(helper.BrokerError):
+            helper.validate_keys({"op": "apply_profile", "shell": "true"}, ("op",), ())
+
+    def test_request_reader_rejects_trailing_json(self):
+        with self.assertRaises(helper.BrokerError):
+            helper.read_request(FakeConnection([b'{"op":"confirm"} {"op":"rollback"}']))
+
+    def test_request_reader_enforces_size_limit(self):
+        with self.assertRaises(helper.BrokerError):
+            helper.read_request(FakeConnection([b"x" * (helper.MAX_REQUEST + 1)]))
+
+    def test_peer_credentials_require_wallvision_uid(self):
+        connection = FakeConnection([])
+        with patch.object(helper.pwd, "getpwnam", return_value=SimpleNamespace(pw_uid=1001)):
+            self.assertEqual(helper.peer_uid(connection), 1001)
+        with patch.object(helper.pwd, "getpwnam", return_value=SimpleNamespace(pw_uid=1002)):
+            with self.assertRaises(helper.BrokerError):
+                helper.peer_uid(connection)
+
+    def test_wifi_secret_is_only_written_to_private_keyfile_not_command_argv(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            with patch.object(helper, "STATE_DIR", root / "state"), \
+                 patch.object(helper, "RUNTIME_DIR", root / "runtime"), \
+                 patch.object(helper, "device_snapshot", return_value={
+                     "kind": "wifi", "mac": "aa:bb:cc:dd:ee:ff", "connection_uuid": "old-uuid"
+                 }), patch.object(helper, "start_rollback_timer"), \
+                 patch.object(helper, "run_exec") as run:
+                captured = {}
+                def inspect_command(command, **_kwargs):
+                    captured.setdefault("commands", []).append(list(command))
+                    if command[1:3] == ["connection", "load"]:
+                        keyfile = Path(command[3])
+                        captured["contents"] = keyfile.read_text(encoding="utf-8")
+                        captured["mode"] = keyfile.stat().st_mode & 0o777
+                    return ""
+                run.side_effect = inspect_command
+                secret = "private passphrase 123"
+                result = helper.apply_profile({
+                    "op": "apply_profile", "interface": "wlan0",
+                    "expected_mac": "AA:BB:CC:DD:EE:FF", "kind": "wifi",
+                    "ssid": "Office", "security": "wpa-psk", "password": secret,
+                    "ipv4": {"method": "auto"},
+                })
+                argv_text = repr(captured["commands"])
+                state = json.loads((root / "state" / (result["transaction_id"] + ".json")).read_text())
+                self.assertNotIn(secret, argv_text)
+                self.assertIn("psk=" + secret, captured["contents"])
+                self.assertEqual(captured["mode"], 0o600)
+                self.assertNotIn(secret, json.dumps(state))
+                self.assertEqual(state["token_sha256"], hashlib.sha256(result["token"].encode()).hexdigest())
+
+    def test_wifi_profile_rejects_invalid_unicode_without_uncaught_exception(self):
+        for field, value in (("ssid", "\ud800"), ("password", "\ud800")):
+            request = {
+                "op": "apply_profile", "interface": "wlan0", "expected_mac": "",
+                "kind": "wifi", "ssid": "Office", "security": "sae",
+                "password": "sae-password", "ipv4": {"method": "auto"},
+            }
+            request[field] = value
+            with self.assertRaises(helper.BrokerError):
+                helper.validate_profile_request(request)
+
+    def test_wpa3_sae_uses_sae_key_management(self):
+        profile = helper.validate_profile_request({
+            "op": "apply_profile", "interface": "wlan0", "expected_mac": "",
+            "kind": "wifi", "ssid": "WPA3-only", "security": "sae",
+            "password": "sae-password", "ipv4": {"method": "auto"},
+        })
+        profile["candidate_uuid"] = "11111111-2222-3333-4444-555555555555"
+        keyfile = helper.build_keyfile(profile)
+        self.assertIn("key-mgmt=sae", keyfile)
+        self.assertIn("pmf=3", keyfile)
+        self.assertIn("psk=sae-password", keyfile)
+
+    def test_stale_adapter_mac_is_rejected_before_profile_write(self):
+        with patch.object(helper, "device_snapshot", return_value={
+            "kind": "ethernet", "mac": "00:11:22:33:44:55", "connection_uuid": "old"
+        }), patch.object(helper, "run_exec") as run:
+            with self.assertRaises(helper.BrokerError):
+                helper.apply_profile({
+                    "op": "apply_profile", "interface": "eth0",
+                    "expected_mac": "aa:bb:cc:dd:ee:ff", "kind": "ethernet",
+                    "ipv4": {"method": "auto"},
+                })
+            run.assert_not_called()
+
+    def test_confirmation_requires_token_and_enables_autoconnect(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            token, txn = "one-time-token", "a" * 32
+            with patch.object(helper, "STATE_DIR", root):
+                helper.atomic_json(root / (txn + ".json"), {
+                    "id": txn, "status": "pending", "interface": "eth0",
+                    "candidate_uuid": "candidate", "old_uuid": "old",
+                    "autoconnect_priority": 10,
+                    "token_sha256": hashlib.sha256(token.encode()).hexdigest(),
+                })
+                with patch.object(helper, "run_exec") as run, patch.object(helper, "stop_rollback_timer") as stop:
+                    result = helper.confirm_transaction({"op": "confirm", "transaction_id": txn, "token": token})
+                self.assertTrue(result["confirmed"])
+                self.assertFalse((root / (txn + ".json")).exists())
+                stop.assert_called_once_with(txn)
+                self.assertIn("connection.autoconnect", run.call_args.args[0])
+
+    def test_saved_profile_listing_normalizes_networkmanager_types(self):
+        uuid = "11111111-2222-3333-4444-555555555555"
+        output = uuid + ":WallVision-wlan0-" + uuid + ":802-11-wireless:wlan0:yes:25"
+        def fake_run(command, **_kwargs):
+            if "connection.interface-name" in command:
+                return "wlan0"
+            if "802-11-wireless.ssid" in command:
+                return "Office"
+            return output
+        with patch.object(helper, "run_exec", side_effect=fake_run):
+            profiles = helper.list_profiles()["profiles"]
+        self.assertEqual(len(profiles), 1)
+        self.assertEqual(profiles[0]["kind"], "wifi")
+        self.assertEqual(profiles[0]["name"], "Office")
+        self.assertEqual(profiles[0]["priority"], 25)
+
+    def test_profile_priority_only_accepts_wallvision_managed_uuid(self):
+        profile = {"uuid": "11111111-2222-3333-4444-555555555555", "active": False}
+        with patch.object(helper, "owned_profile", return_value=profile), patch.object(helper, "run_exec") as run:
+            result = helper.set_profile_priority({
+                "op": "set_profile_priority", "uuid": profile["uuid"], "priority": 50
+            })
+        self.assertTrue(result["updated"])
+        self.assertIn("connection.autoconnect-priority", run.call_args.args[0])
+        with patch.object(helper, "owned_profile", side_effect=helper.BrokerError("not owned")):
+            with self.assertRaises(helper.BrokerError):
+                helper.set_profile_priority({
+                    "op": "set_profile_priority", "uuid": profile["uuid"], "priority": 50
+                })
+
+    def test_forwarding_validation_rejects_unsafe_targets_and_ports(self):
+        base = {
+            "op": "add_forwarding", "ingress_interface": "eth0", "ingress_mac": "",
+            "egress_interface": "eth1", "egress_mac": "", "source_cidr": "192.168.1.0/24", "protocol": "tcp",
+            "external_port": 8554, "destination_ip": "192.168.1.50", "destination_port": 554,
+        }
+        self.assertEqual(helper.validate_forwarding_request(base)["destination_ip"], "192.168.1.50")
+        for patch_values in (
+            {"external_port": 0}, {"destination_port": 65536},
+            {"destination_ip": "8.8.8.8"}, {"source_cidr": "2001:db8::/64"}, {"protocol": "icmp"},
+            {"ingress_interface": "eth1"},
+        ):
+            with self.assertRaises(helper.BrokerError):
+                helper.validate_forwarding_request({**base, **patch_values})
+
+    def test_nft_rule_handle_matches_only_wallvision_comment(self):
+        comment = "wallvision:" + "a" * 32
+        output = 'iifname "eth0" tcp dport 8554 comment "' + comment + '" # handle 47'
+        with patch.object(helper, "run_exec", return_value=output):
+            self.assertEqual(helper.nft_rule_handle("prerouting", comment), "47")
+        with patch.object(helper, "run_exec", return_value='comment "other-service" # handle 12'):
+            self.assertIsNone(helper.nft_rule_handle("prerouting", comment))
+
+    def test_forwarding_confirmation_uses_hash_and_stops_timer(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            state_path = Path(temporary) / "forwarding.json"
+            rule_id = "e" * 32
+            token = "single-use-forwarding-token"
+            rule = {"id": rule_id, "confirmed": False, "token_sha256": hashlib.sha256(token.encode("ascii")).hexdigest()}
+            helper.atomic_json(state_path, {
+                "ip_forward_original": "1", "ip_forward_changed": False, "rules": [rule]
+            })
+            with patch.object(helper, "FORWARDING_STATE_PATH", state_path), patch.object(helper, "run_exec") as run:
+                result = helper.confirm_forwarding({"op": "confirm_forwarding", "rule_id": rule_id, "token": token})
+            state = json.loads(state_path.read_text(encoding="utf-8"))
+            self.assertTrue(result["confirmed"])
+            self.assertTrue(state["rules"][0]["confirmed"])
+            self.assertNotIn("token_sha256", state["rules"][0])
+            self.assertTrue(any(call.args[0][1] == "stop" for call in run.call_args_list))
+
+    def test_pending_forwarding_rolls_back_without_stopping_its_firing_timer(self):
+        rule_id = "f" * 32
+        with patch.object(helper, "read_forwarding_state", return_value={
+            "rules": [{"id": rule_id, "confirmed": False}]
+        }), patch.object(helper, "delete_forwarding") as delete:
+            result = helper.rollback_forwarding(rule_id)
+        self.assertTrue(delete.called)
+        self.assertFalse(delete.call_args.kwargs["stop_timer"])
+        self.assertTrue(result)
+
+    def test_disabling_last_forwarding_rule_restores_owned_sysctl_change(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            sysctl = root / "ip_forward"
+            sysctl.write_text("1", encoding="ascii")
+            state_path = root / "forwarding.json"
+            rule_id = "c" * 32
+            rule = {
+                "id": rule_id, "ingress_interface": "eth0", "ingress_mac": "",
+                "egress_interface": "eth1", "egress_mac": "", "source_cidr": "192.168.1.0/24",
+                "protocol": "tcp", "external_port": 8554,
+                "destination_ip": "192.168.1.50", "destination_port": 554,
+            }
+            with patch.object(helper, "FORWARDING_STATE_PATH", state_path), \
+                 patch.object(helper, "IP_FORWARD_PATH", sysctl):
+                helper.atomic_json(state_path, {
+                    "ip_forward_original": "0", "ip_forward_changed": True, "rules": [rule]
+                })
+                comment = "wallvision:" + rule_id
+                listing = 'comment "' + comment + '" # handle 47'
+                with patch.object(helper, "run_exec", return_value=listing) as run:
+                    result = helper.delete_forwarding({"op": "delete_forwarding", "rule_id": rule_id})
+            self.assertTrue(result["deleted"])
+            self.assertEqual(sysctl.read_text(encoding="ascii"), "0\n")
+            self.assertFalse(state_path.exists())
+            self.assertFalse(any("flush" in call.args[0] for call in run.call_args_list))
+
+    def test_nat_rollback_timer_cli_dispatches_rule_id(self):
+        rule_id = "7" * 32
+        with patch.object(helper.os, "geteuid", return_value=0), \
+             patch.object(helper.sys, "argv", ["network-helper.py", "--rollback-forwarding", rule_id]), \
+             patch.object(helper, "rollback_forwarding") as rollback:
+            self.assertEqual(helper.main(), 0)
+        rollback.assert_called_once_with(rule_id)
+
+    def test_boot_restore_rolls_back_unconfirmed_forwarding_rules(self):
+        pending = {
+            "ip_forward_original": "0", "ip_forward_changed": True,
+            "rules": [{"id": "9" * 32, "confirmed": False}],
+        }
+        empty = {"ip_forward_original": None, "ip_forward_changed": False, "rules": []}
+        with patch.object(helper, "read_forwarding_state", side_effect=[pending, empty]), \
+             patch.object(helper, "rollback_forwarding") as rollback, \
+             patch.object(helper, "set_ip_forward") as set_forward, \
+             patch.object(helper, "ensure_nft_chains") as ensure:
+            result = helper.restore_forwarding()
+        self.assertEqual(result["rolled_back"], 1)
+        rollback.assert_called_once_with("9" * 32)
+        set_forward.assert_not_called()
+        ensure.assert_not_called()
+
+    def test_boot_restore_rolls_back_pending_network_transactions_and_nat(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            transaction_id = "8" * 32
+            (root / (transaction_id + ".json")).write_text("{}", encoding="utf-8")
+            (root / "forwarding.json").write_text("{}", encoding="utf-8")
+            with patch.object(helper, "STATE_DIR", root), \
+                 patch.object(helper, "rollback_transaction") as rollback, \
+                 patch.object(helper, "restore_forwarding", return_value={"restored": 1, "rolled_back": 0}) as forwarding:
+                result = helper.restore_network_state()
+            rollback.assert_called_once_with(transaction_id)
+            forwarding.assert_called_once_with()
+            self.assertEqual(result["transactions_rolled_back"], 1)
+            self.assertEqual(result["restored"], 1)
+
+    def test_remove_all_network_state_rolls_back_pending_transactions(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            transaction_id = "d" * 32
+            (root / (transaction_id + ".json")).write_text("{}", encoding="utf-8")
+            (root / "forwarding.json").write_text("{}", encoding="utf-8")
+            with patch.object(helper, "STATE_DIR", root), \
+                 patch.object(helper, "rollback_transaction") as rollback, \
+                 patch.object(helper, "remove_all_forwarding", return_value={"removed": 0}):
+                helper.remove_all_network_state()
+            rollback.assert_called_once_with(transaction_id)
+
+    def test_remove_all_forwarding_uses_individual_rule_deletion(self):
+        with patch.object(helper, "read_forwarding_state", return_value={
+            "rules": [{"id": "a" * 32}, {"id": "b" * 32}]
+        }), patch.object(helper, "delete_forwarding") as delete:
+            result = helper.remove_all_forwarding()
+        self.assertEqual(result["removed"], 2)
+        self.assertEqual(delete.call_count, 2)
+
+    def test_active_saved_profile_cannot_be_deleted(self):
+        with patch.object(helper, "owned_profile", return_value={"uuid": "11111111-2222-3333-4444-555555555555", "active": True}), patch.object(helper, "run_exec") as run:
+            with self.assertRaises(helper.BrokerError):
+                helper.delete_profile({"op": "delete_profile", "uuid": "11111111-2222-3333-4444-555555555555"})
+            run.assert_not_called()
+
+    def test_add_forwarding_tracks_sysctl_and_does_not_flush_other_rules(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            sysctl = root / "ip_forward"
+            sysctl.write_text("0", encoding="ascii")
+            state_path = root / "forwarding.json"
+            commands = []
+            def fake_run(command, **_kwargs):
+                commands.append(list(command))
+                if command[1:4] == ["-4", "route", "get"]:
+                    return "192.168.1.50 dev eth1 src 192.168.1.2"
+                return ""
+            with patch.object(helper, "IP_FORWARD_PATH", sysctl), \
+                 patch.object(helper, "FORWARDING_STATE_PATH", state_path), \
+                 patch.object(helper, "device_snapshot", return_value={
+                     "kind": "ethernet", "mac": "aa:bb:cc:dd:ee:ff", "connection_uuid": ""
+                 }), patch.object(helper, "run_exec", side_effect=fake_run):
+                result = helper.add_forwarding({
+                    "op": "add_forwarding", "ingress_interface": "eth0",
+                    "ingress_mac": "aa:bb:cc:dd:ee:ff", "egress_interface": "eth1",
+                    "egress_mac": "aa:bb:cc:dd:ee:ff", "source_cidr": "192.168.1.0/24", "protocol": "tcp",
+                    "external_port": 8554, "destination_ip": "192.168.1.50",
+                    "destination_port": 554,
+                })
+            self.assertTrue(result["rule"]["id"])
+            self.assertFalse(result["rule"]["confirmed"])
+            self.assertTrue(result["confirmation_token"])
+            self.assertEqual(sysctl.read_text(encoding="ascii"), "1\n")
+            state = json.loads(state_path.read_text(encoding="utf-8"))
+            self.assertTrue(state["ip_forward_changed"])
+            self.assertNotIn(result["confirmation_token"], state_path.read_text(encoding="utf-8"))
+            self.assertFalse(any("flush" in command for command in commands))
+            self.assertTrue(any(command[:4] == [helper.NFT, "add", "rule", "ip"] for command in commands))
+
+    def test_rollback_restores_previous_profile_and_removes_candidate(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            txn = "b" * 32
+            with patch.object(helper, "STATE_DIR", root):
+                helper.atomic_json(root / (txn + ".json"), {
+                    "id": txn, "status": "pending", "interface": "eth0",
+                    "candidate_uuid": "candidate", "old_uuid": "old",
+                    "autoconnect_priority": 0, "token_sha256": "0" * 64,
+                })
+                with patch.object(helper, "run_exec") as run:
+                    result = helper.rollback_transaction(txn)
+                self.assertTrue(result["rolled_back"])
+                commands = [call.args[0] for call in run.call_args_list]
+                self.assertIn([helper.NMCLI, "connection", "up", "uuid", "old", "ifname", "eth0"], commands)
+                self.assertIn([helper.NMCLI, "connection", "delete", "uuid", "candidate"], commands)
+                self.assertFalse((root / (txn + ".json")).exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

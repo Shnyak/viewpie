@@ -25,7 +25,7 @@ pub struct NativeRendererController {
 impl NativeRendererController {
     pub fn new(config_path: impl Into<String>, initial_display_on: bool) -> Self {
         let binary_path = std::env::var_os("WALLVISION_NATIVE_RENDERER")
-            .or_else(|| std::env::var_os("VIEWPIE_NATIVE_RENDERER"))
+            .or_else(|| std::env::var_os("WALLVISION_NATIVE_RENDERER"))
             .map(PathBuf::from)
             .or_else(|| {
                 std::env::current_exe()
@@ -194,17 +194,8 @@ impl NativeRendererController {
         command
             .arg(&self.config_path)
             .env("WALLVISION_PANEL", panel)
-            .env("VIEWPIE_PANEL", panel)
             .env(
                 "WALLVISION_SCREEN_ON",
-                if self.display_on.load(Ordering::Acquire) {
-                    "1"
-                } else {
-                    "0"
-                },
-            )
-            .env(
-                "VIEWPIE_SCREEN_ON",
                 if self.display_on.load(Ordering::Acquire) {
                     "1"
                 } else {
@@ -217,10 +208,8 @@ impl NativeRendererController {
 
         if let Some(camera) = fullscreen {
             command.env("WALLVISION_FULLSCREEN", camera);
-            command.env("VIEWPIE_FULLSCREEN", camera);
         } else {
             command.env_remove("WALLVISION_FULLSCREEN");
-            command.env_remove("VIEWPIE_FULLSCREEN");
         }
 
         let mut child = command.spawn().map_err(|e| {
@@ -244,8 +233,8 @@ impl NativeRendererController {
             let mut lines = BufReader::new(stdout).lines();
             while let Ok(Some(line)) = lines.next_line().await {
                 if let Some(payload) = line
-                    .strip_prefix("VIEWPIE_RENDERER_STATE ")
-                    .or_else(|| line.strip_prefix("VIEWPIE_RENDERER_ERROR "))
+                    .strip_prefix("WALLVISION_RENDERER_STATE ")
+                    .or_else(|| line.strip_prefix("WALLVISION_RENDERER_ERROR "))
                 {
                     match serde_json::from_str::<serde_json::Value>(payload) {
                         Ok(status) => {
@@ -255,7 +244,7 @@ impl NativeRendererController {
                             tracing::warn!("invalid native renderer state event: {error}")
                         }
                     }
-                } else if let Some(payload) = line.strip_prefix("VIEWPIE_DECODER_STATUS ") {
+                } else if let Some(payload) = line.strip_prefix("WALLVISION_DECODER_STATUS ") {
                     match serde_json::from_str::<serde_json::Value>(payload) {
                         Ok(status) => {
                             if let Some(camera) = status.get("camera").and_then(|v| v.as_str()) {

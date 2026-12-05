@@ -681,7 +681,7 @@ unsafe fn open_codec(
     let cma_free = cma_free.map_or_else(|| "unavailable".to_string(), |n| n.to_string());
     eprintln!(
         concat!(
-            "VIEWPIE_DECODER_OPEN camera={:?} requested_decoder={} hwaccel={} ",
+            "WALLVISION_DECODER_OPEN camera={:?} requested_decoder={} hwaccel={} ",
             "cma_total_kb={} cma_free_kb={} stage=before_avcodec_open2"
         ),
         camera, name, hwaccel, cma_total, cma_free
@@ -697,7 +697,7 @@ unsafe fn open_codec(
         let error = av_err(r);
         eprintln!(
             concat!(
-                "VIEWPIE_DECODER_OPEN camera={:?} requested_decoder={} actual_decoder=none ",
+                "WALLVISION_DECODER_OPEN camera={:?} requested_decoder={} actual_decoder=none ",
                 "hwaccel={} cma_total_kb={} cma_free_kb={} result=error ",
                 "av_error_code={} error={:?}"
             ),
@@ -715,7 +715,7 @@ unsafe fn open_codec(
     };
     eprintln!(
         concat!(
-            "VIEWPIE_DECODER_OPEN camera={:?} requested_decoder={} actual_decoder={} ",
+            "WALLVISION_DECODER_OPEN camera={:?} requested_decoder={} actual_decoder={} ",
             "hwaccel={} cma_total_kb={} cma_free_kb={} result=ok"
         ),
         camera, name, actual_decoder, hwaccel, cma_total, cma_free

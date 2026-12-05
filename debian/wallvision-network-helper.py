@@ -1,0 +1,1055 @@
+#!/usr/bin/python3
+"""Root-owned NetworkManager broker for narrowly-scoped WallVision changes.
+
+The HTTP daemon connects through a systemd socket. Every request is bounded,
+strictly typed, and authorized with SO_PEERCRED; no shell or secret argv.
+"""
+import fcntl
+import hashlib
+import hmac
+import ipaddress
+import json
+import os
+import pwd
+import re
+import secrets
+import socket
+import struct
+import subprocess
+import sys
+import tempfile
+import uuid
+from pathlib import Path
+
+NMCLI = "/usr/bin/nmcli"
+SYSTEMD_RUN = "/usr/bin/systemd-run"
+SYSTEMCTL = "/usr/bin/systemctl"
+HELPER = "/usr/lib/wallvision/network-helper.py"
+NFT = "/usr/sbin/nft"
+IP = "/usr/sbin/ip"
+IP_FORWARD_PATH = Path("/proc/sys/net/ipv4/ip_forward")
+STATE_DIR = Path("/var/lib/wallvision/network")
+FORWARDING_STATE_PATH = STATE_DIR / "forwarding.json"
+RUNTIME_DIR = Path("/run/wallvision-network")
+MAX_REQUEST = 65536
+MAX_OUTPUT = 65536
+ROLLBACK_SECONDS = 90
+INTERFACE_RE = re.compile(r"^[A-Za-z0-9_.:-]{1,15}$")
+MAC_RE = re.compile(r"^(?:[0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}$")
+TXN_RE = re.compile(r"^[0-9a-f]{32}$")
+UUID_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+ENV = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LANG": "C", "LC_ALL": "C"}
+
+
+class BrokerError(Exception):
+    pass
+
+
+def run_exec(command, timeout=15, check=True):
+    """Run a fixed executable with argv only and bounded output."""
+    try:
+        result = subprocess.run(
+            command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE, timeout=timeout, env=ENV, check=False,
+        )
+    except subprocess.TimeoutExpired as error:
+        raise BrokerError("network operation timed out") from error
+    except OSError as error:
+        raise BrokerError("required system command is unavailable") from error
+    if len(result.stdout) > MAX_OUTPUT or len(result.stderr) > MAX_OUTPUT:
+        raise BrokerError("system command output exceeded its limit")
+    if check and result.returncode != 0:
+        raise BrokerError("NetworkManager rejected the requested operation")
+    try:
+        return result.stdout.decode("utf-8")
+    except UnicodeDecodeError as error:
+        raise BrokerError("system command returned invalid text") from error
+
+
+def split_nmcli(line, delimiter=":"):
+    fields, current, escaped = [], [], False
+    for char in line:
+        if escaped:
+            current.append(char)
+            escaped = False
+        elif char == "\\":
+            escaped = True
+        elif char == delimiter:
+            fields.append("".join(current))
+            current = []
+        else:
+            current.append(char)
+    if escaped:
+        current.append("\\")
+    fields.append("".join(current))
+    return fields
+
+
+def peer_uid(connection):
+    if not hasattr(socket, "SO_PEERCRED"):
+        raise BrokerError("peer credential verification is unavailable")
+    credentials = connection.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12)
+    _pid, uid, _gid = struct.unpack("3i", credentials)
+    try:
+        expected_uid = pwd.getpwnam("wallvision").pw_uid
+    except KeyError as error:
+        raise BrokerError("WallVision system account is not installed") from error
+    if uid != expected_uid:
+        raise BrokerError("unauthorized local network broker client")
+    return uid
+
+
+def read_request(connection):
+    connection.settimeout(5)
+    chunks = bytearray()
+    while True:
+        chunk = connection.recv(min(8192, MAX_REQUEST + 1 - len(chunks)))
+        if not chunk:
+            break
+        chunks.extend(chunk)
+        if len(chunks) > MAX_REQUEST:
+            raise BrokerError("request exceeds size limit")
+    if not chunks:
+        raise BrokerError("empty request")
+    try:
+        def unique_pairs(pairs):
+            result = {}
+            for key, item in pairs:
+                if key in result:
+                    raise ValueError("duplicate JSON field")
+                result[key] = item
+            return result
+        decoder = json.JSONDecoder(object_pairs_hook=unique_pairs, parse_constant=lambda _v: (_ for _ in ()).throw(ValueError("invalid JSON constant")))
+        text = chunks.decode("utf-8")
+        value, end = decoder.raw_decode(text)
+    except (UnicodeDecodeError, json.JSONDecodeError, ValueError) as error:
+        raise BrokerError("request is not valid UTF-8 JSON") from error
+    if text[end:].strip():
+        raise BrokerError("request contains trailing data")
+    if not isinstance(value, dict):
+        raise BrokerError("request must be a JSON object")
+    return value
+
+
+def validate_keys(value, required, optional=()):
+    if not isinstance(value, dict):
+        raise BrokerError("invalid request object")
+    keys = set(value)
+    if not set(required).issubset(keys) or keys - set(required) - set(optional):
+        raise BrokerError("request contains missing or unknown fields")
+
+
+def validate_interface(value):
+    if not isinstance(value, str) or not INTERFACE_RE.fullmatch(value):
+        raise BrokerError("invalid network interface name")
+    return value
+
+
+def keyfile_escape(value):
+    if not isinstance(value, str) or "\x00" in value:
+        raise BrokerError("invalid NetworkManager keyfile value")
+    value = value.replace("\\", "\\\\").replace(";", "\\;")
+    value = value.replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t")
+    if value.startswith(" "):
+        value = "\\s" + value[1:]
+    if value.endswith(" "):
+        value = value[:-1] + "\\s"
+    return value
+
+
+def validate_ip_settings(settings, family):
+    if settings is None:
+        settings = {"method": "auto"}
+    validate_keys(settings, ("method",), ("addresses", "gateway", "dns", "route_metric", "routes"))
+    method = settings["method"]
+    allowed_methods = ("auto", "manual", "disabled") if family == 4 else ("auto", "manual", "ignore")
+    if method not in allowed_methods:
+        raise BrokerError("invalid IP configuration method")
+    addresses = settings.get("addresses", [])
+    dns = settings.get("dns", [])
+    gateway = settings.get("gateway")
+    metric = settings.get("route_metric", 100)
+    if not isinstance(addresses, list) or len(addresses) > 8:
+        raise BrokerError("invalid IP address list")
+    if not isinstance(dns, list) or len(dns) > 4:
+        raise BrokerError("invalid DNS server list")
+    if not isinstance(metric, int) or isinstance(metric, bool) or not 0 <= metric <= 65535:
+        raise BrokerError("invalid route metric")
+    parsed_addresses = []
+    for address in addresses:
+        try:
+            parsed = ipaddress.ip_interface(address)
+        except (ValueError, TypeError) as error:
+            raise BrokerError("invalid interface address") from error
+        if parsed.version != family:
+            raise BrokerError("address family does not match IP settings")
+        parsed_addresses.append(str(parsed))
+    parsed_dns = []
+    for server in dns:
+        try:
+            parsed = ipaddress.ip_address(server)
+        except (ValueError, TypeError) as error:
+            raise BrokerError("invalid DNS address") from error
+        if parsed.version != family:
+            raise BrokerError("DNS address family does not match IP settings")
+        parsed_dns.append(str(parsed))
+    if gateway is not None:
+        try:
+            parsed_gateway = ipaddress.ip_address(gateway)
+        except (ValueError, TypeError) as error:
+            raise BrokerError("invalid gateway address") from error
+        if parsed_gateway.version != family:
+            raise BrokerError("gateway family does not match IP settings")
+        gateway = str(parsed_gateway)
+    routes = settings.get("routes", [])
+    if not isinstance(routes, list) or len(routes) > 32:
+        raise BrokerError("invalid static route list")
+    parsed_routes = []
+    for route in routes:
+        validate_keys(route, ("destination", "next_hop"), ("metric",))
+        try:
+            destination = ipaddress.ip_network(route["destination"], strict=False)
+            next_hop = ipaddress.ip_address(route["next_hop"])
+        except (ValueError, TypeError) as error:
+            raise BrokerError("invalid static route") from error
+        if destination.version != family or next_hop.version != family:
+            raise BrokerError("static route address family does not match IP settings")
+        route_metric = route.get("metric", 100)
+        if not isinstance(route_metric, int) or isinstance(route_metric, bool) or not 0 <= route_metric <= 65535:
+            raise BrokerError("invalid static route metric")
+        parsed_routes.append({
+            "destination": str(destination), "next_hop": str(next_hop), "metric": route_metric,
+        })
+    if method == "manual" and not parsed_addresses:
+        raise BrokerError("manual IP mode requires at least one address")
+    if method in ("disabled", "ignore") and parsed_routes:
+        raise BrokerError("static routes require an enabled IP family")
+    if method != "manual" and (parsed_addresses or gateway or parsed_dns):
+        raise BrokerError("addresses, gateway and DNS require manual IP mode")
+    return {
+        "method": method, "addresses": parsed_addresses, "gateway": gateway,
+        "dns": parsed_dns, "route_metric": metric, "routes": parsed_routes,
+    }
+
+
+def validate_profile_request(request):
+    validate_keys(
+        request, ("op", "interface", "expected_mac", "kind", "ipv4"),
+        ("ssid", "security", "password", "ipv6", "autoconnect_priority"),
+    )
+    if request["op"] != "apply_profile":
+        raise BrokerError("unsupported operation")
+    interface = validate_interface(request["interface"])
+    expected_mac = request["expected_mac"]
+    if not isinstance(expected_mac, str) or (expected_mac and not MAC_RE.fullmatch(expected_mac)):
+        raise BrokerError("invalid expected MAC address")
+    kind = request["kind"]
+    if kind not in ("ethernet", "wifi"):
+        raise BrokerError("unsupported adapter type")
+    ipv4 = validate_ip_settings(request["ipv4"], 4)
+    ipv6 = validate_ip_settings(request.get("ipv6", {"method": "auto"}), 6)
+    priority = request.get("autoconnect_priority", 0)
+    if not isinstance(priority, int) or isinstance(priority, bool) or not -999 <= priority <= 999:
+        raise BrokerError("invalid autoconnect priority")
+    ssid = request.get("ssid")
+    security = request.get("security", "open")
+    password = request.get("password")
+    if kind == "wifi":
+        if not isinstance(ssid, str) or not ssid or any(ord(c) < 32 for c in ssid):
+            raise BrokerError("invalid Wi-Fi SSID")
+        try:
+            ssid_length = len(ssid.encode("utf-8"))
+        except UnicodeEncodeError as error:
+            raise BrokerError("invalid Wi-Fi SSID encoding") from error
+        if ssid_length > 32:
+            raise BrokerError("invalid Wi-Fi SSID")
+        if security not in ("open", "wpa-psk", "sae"):
+            raise BrokerError("unsupported Wi-Fi security mode")
+        if security == "open" and password not in (None, ""):
+            raise BrokerError("open Wi-Fi must not include a password")
+        if security in ("wpa-psk", "sae"):
+            if not isinstance(password, str):
+                raise BrokerError("Wi-Fi password is required")
+            try:
+                encoded_length = len(password.encode("utf-8"))
+            except UnicodeEncodeError as error:
+                raise BrokerError("invalid Wi-Fi password encoding") from error
+            if security == "wpa-psk":
+                valid_passphrase = 8 <= encoded_length <= 63 and all(32 <= ord(c) <= 126 for c in password)
+                valid_hex = len(password) == 64 and all(c in "0123456789abcdefABCDEF" for c in password)
+                if not (valid_passphrase or valid_hex):
+                    raise BrokerError("Wi-Fi password must be a WPA2 passphrase or 64-digit PSK")
+            elif not (1 <= encoded_length <= 63 and all(ord(c) >= 32 for c in password)):
+                raise BrokerError("Wi-Fi SAE password must contain 1 to 63 UTF-8 bytes")
+    elif any(key in request for key in ("ssid", "security", "password")):
+        raise BrokerError("Wi-Fi fields are not valid for Ethernet")
+    return {
+        "interface": interface, "expected_mac": expected_mac.lower() if expected_mac else "",
+        "kind": kind, "ssid": ssid, "security": security, "password": password,
+        "ipv4": ipv4, "ipv6": ipv6, "autoconnect_priority": priority,
+    }
+
+
+def device_snapshot(interface):
+    inventory = run_exec([
+        NMCLI, "--terse", "--escape", "yes", "--fields", "DEVICE,TYPE",
+        "device", "status",
+    ])
+    device_type = None
+    for line in inventory.splitlines():
+        fields = split_nmcli(line)
+        if len(fields) >= 2 and fields[0] == interface:
+            device_type = fields[1]
+            break
+    if device_type is None:
+        raise BrokerError("selected network adapter is not present")
+    details = run_exec([
+        NMCLI, "--get-values", "GENERAL.TYPE,GENERAL.HWADDR,GENERAL.CON-UUID",
+        "device", "show", interface,
+    ]).splitlines()
+    details += [""] * (3 - len(details))
+    return {
+        "kind": details[0].strip() or device_type,
+        "mac": details[1].strip().lower() if details[1].strip() not in ("", "--") else "",
+        "connection_uuid": details[2].strip() if details[2].strip() not in ("", "--") else "",
+    }
+
+
+def ip_keyfile_section(name, settings):
+    lines = ["[" + name + "]", "method=" + settings["method"], "route-metric=" + str(settings["route_metric"])]
+    if settings["method"] == "manual":
+        for index, address in enumerate(settings["addresses"], 1):
+            lines.append("address" + str(index) + "=" + address)
+        if settings["gateway"]:
+            lines.append("gateway=" + settings["gateway"])
+        if settings["dns"]:
+            lines.append("dns=" + ";".join(settings["dns"]) + ";")
+    for index, route in enumerate(settings["routes"], 1):
+        lines.append(
+            "route" + str(index) + "=" + route["destination"] + "," +
+            route["next_hop"] + "," + str(route["metric"])
+        )
+    return lines
+
+
+def build_keyfile(profile):
+    lines = [
+        "[connection]",
+        "id=WallVision-" + profile["interface"] + "-" + profile["candidate_uuid"],
+        "uuid=" + profile["candidate_uuid"],
+        "type=" + profile["kind"],
+        "interface-name=" + profile["interface"],
+        "autoconnect=false",
+        "autoconnect-priority=" + str(profile["autoconnect_priority"]),
+    ]
+    if profile["kind"] == "ethernet":
+        lines.append("[ethernet]")
+    else:
+        lines.extend(["[wifi]", "mode=infrastructure", "ssid=" + keyfile_escape(profile["ssid"])])
+        if profile["security"] in ("wpa-psk", "sae"):
+            lines.extend([
+                "[wifi-security]",
+                "key-mgmt=" + ("sae" if profile["security"] == "sae" else "wpa-psk"),
+                *(["pmf=3"] if profile["security"] == "sae" else []),
+                "psk=" + keyfile_escape(profile["password"]),
+            ])
+    lines.extend(ip_keyfile_section("ipv4", profile["ipv4"]))
+    lines.extend(ip_keyfile_section("ipv6", profile["ipv6"]))
+    return "\n".join(lines) + "\n"
+
+
+def atomic_json(path, value):
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    fd, temporary = tempfile.mkstemp(prefix=".txn-", dir=str(path.parent))
+    try:
+        os.fchmod(fd, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            json.dump(value, stream, separators=(",", ":"), ensure_ascii=True)
+            stream.write("\n")
+        os.replace(temporary, path)
+        os.chmod(path, 0o600)
+    finally:
+        try:
+            os.unlink(temporary)
+        except FileNotFoundError:
+            pass
+
+
+def transaction_path(transaction_id):
+    if not isinstance(transaction_id, str) or not TXN_RE.fullmatch(transaction_id):
+        raise BrokerError("invalid network transaction identifier")
+    return STATE_DIR / (transaction_id + ".json")
+
+
+def timer_unit(transaction_id):
+    return "wallvision-network-rollback-" + transaction_id
+
+
+def start_rollback_timer(transaction_id):
+    run_exec([
+        SYSTEMD_RUN, "--quiet", "--collect", "--unit=" + timer_unit(transaction_id),
+        "--on-active=" + str(ROLLBACK_SECONDS) + "s",
+        "/usr/bin/python3", HELPER, "--rollback", transaction_id,
+    ], timeout=15)
+
+
+def stop_rollback_timer(transaction_id):
+    run_exec([SYSTEMCTL, "stop", timer_unit(transaction_id) + ".timer"], timeout=10, check=False)
+
+
+def apply_profile(request):
+    profile = validate_profile_request(request)
+    device = device_snapshot(profile["interface"])
+    if device["kind"] != profile["kind"]:
+        raise BrokerError("selected adapter type changed")
+    if profile["expected_mac"] and device["mac"] != profile["expected_mac"]:
+        raise BrokerError("selected adapter MAC address changed")
+
+    transaction_id = uuid.uuid4().hex
+    candidate_uuid = str(uuid.uuid4())
+    token = secrets.token_urlsafe(32)
+    profile["candidate_uuid"] = candidate_uuid
+    old_uuid = device["connection_uuid"]
+    state = {
+        "id": transaction_id, "status": "preparing", "interface": profile["interface"],
+        "old_uuid": old_uuid, "candidate_uuid": candidate_uuid,
+        "autoconnect_priority": profile["autoconnect_priority"],
+        "token_sha256": hashlib.sha256(token.encode("ascii")).hexdigest(),
+    }
+    state_file = transaction_path(transaction_id)
+    atomic_json(state_file, state)
+    RUNTIME_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
+    keyfile = RUNTIME_DIR / (candidate_uuid + ".nmconnection")
+    try:
+        fd = os.open(keyfile, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            stream.write(build_keyfile(profile))
+        run_exec([NMCLI, "connection", "load", str(keyfile)], timeout=15)
+        start_rollback_timer(transaction_id)
+        run_exec([
+            NMCLI, "connection", "up", "uuid", candidate_uuid,
+            "ifname", profile["interface"],
+        ], timeout=35)
+        state["status"] = "pending"
+        atomic_json(state_file, state)
+    except Exception as error:
+        stop_rollback_timer(transaction_id)
+        run_exec([NMCLI, "connection", "delete", "uuid", candidate_uuid], timeout=10, check=False)
+        if old_uuid:
+            run_exec([NMCLI, "connection", "up", "uuid", old_uuid, "ifname", profile["interface"]], timeout=25, check=False)
+        try:
+            state_file.unlink()
+        except FileNotFoundError:
+            pass
+        if isinstance(error, BrokerError):
+            raise
+        raise BrokerError("network profile could not be activated; previous connection restored") from error
+    finally:
+        try:
+            keyfile.unlink()
+        except FileNotFoundError:
+            pass
+    return {
+        "transaction_id": transaction_id, "token": token,
+        "rollback_seconds": ROLLBACK_SECONDS, "interface": profile["interface"],
+    }
+
+
+def load_transaction(transaction_id):
+    path = transaction_path(transaction_id)
+    try:
+        with path.open("r", encoding="utf-8") as stream:
+            state = json.load(stream)
+    except (OSError, ValueError) as error:
+        raise BrokerError("network transaction is unavailable") from error
+    required = ("id", "status", "interface", "candidate_uuid", "old_uuid",
+                "autoconnect_priority", "token_sha256")
+    if not isinstance(state, dict) or state.get("id") != transaction_id or any(key not in state for key in required):
+        raise BrokerError("network transaction state is invalid")
+    if not INTERFACE_RE.fullmatch(str(state["interface"])):
+        raise BrokerError("network transaction interface is invalid")
+    return path, state
+
+
+def transaction_lock(transaction_id):
+    STATE_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
+    lock_path = STATE_DIR / (transaction_id + ".lock")
+    stream = lock_path.open("a")
+    fcntl.flock(stream, fcntl.LOCK_EX)
+    return stream
+
+
+def confirm_transaction(request):
+    validate_keys(request, ("op", "transaction_id", "token"))
+    transaction_id = request["transaction_id"]
+    path = transaction_path(transaction_id)
+    lock = transaction_lock(transaction_id)
+    try:
+        path, state = load_transaction(transaction_id)
+        token = request["token"]
+        if not isinstance(token, str) or len(token) > 256:
+            raise BrokerError("invalid confirmation token")
+        try:
+            supplied = hashlib.sha256(token.encode("ascii")).hexdigest()
+        except UnicodeEncodeError as error:
+            raise BrokerError("invalid confirmation token") from error
+        if not hmac.compare_digest(supplied, state.get("token_sha256", "")):
+            raise BrokerError("network transaction confirmation failed")
+        if state.get("status") != "pending":
+            raise BrokerError("network transaction is not awaiting confirmation")
+        run_exec([
+            NMCLI, "connection", "modify", "uuid", state["candidate_uuid"],
+            "connection.autoconnect", "yes",
+            "connection.autoconnect-priority", str(state["autoconnect_priority"]),
+        ], timeout=15)
+        stop_rollback_timer(transaction_id)
+        path.unlink()
+        return {"confirmed": True, "interface": state["interface"]}
+    finally:
+        lock.close()
+
+
+def rollback_transaction(transaction_id):
+    path = transaction_path(transaction_id)
+    lock = transaction_lock(transaction_id)
+    try:
+        try:
+            path, state = load_transaction(transaction_id)
+        except BrokerError:
+            return {"rolled_back": False, "reason": "transaction no longer exists"}
+        if state.get("status") not in ("preparing", "pending"):
+            raise BrokerError("network transaction state cannot be rolled back")
+        interface = state["interface"]
+        candidate_uuid = state["candidate_uuid"]
+        old_uuid = state.get("old_uuid")
+        run_exec([NMCLI, "connection", "down", "uuid", candidate_uuid], timeout=15, check=False)
+        if old_uuid:
+            run_exec([NMCLI, "connection", "up", "uuid", old_uuid, "ifname", interface], timeout=30)
+        run_exec([NMCLI, "connection", "delete", "uuid", candidate_uuid], timeout=15, check=False)
+        stop_rollback_timer(transaction_id)
+        path.unlink()
+        return {"rolled_back": True, "interface": interface}
+    finally:
+        lock.close()
+
+
+
+def list_profiles():
+    output = run_exec([
+        NMCLI, "--terse", "--escape", "yes", "--fields",
+        "UUID,NAME,TYPE,DEVICE,AUTOCONNECT,AUTOCONNECT-PRIORITY",
+        "connection", "show",
+    ], timeout=10)
+    profiles = []
+    for line in output.splitlines():
+        fields = split_nmcli(line)
+        if len(fields) < 6:
+            continue
+        profile_uuid, name, kind, device, autoconnect, priority = fields[:6]
+        if not name.startswith("WallVision-") or not UUID_RE.fullmatch(profile_uuid):
+            continue
+        if kind == "802-11-wireless":
+            kind = "wifi"
+        elif kind == "802-3-ethernet":
+            kind = "ethernet"
+        interface = run_exec([
+            NMCLI, "--get-values", "connection.interface-name",
+            "connection", "show", "uuid", profile_uuid,
+        ], timeout=5, check=False).strip()
+        ssid = None
+        if kind == "wifi":
+            ssid = run_exec([
+                NMCLI, "--get-values", "802-11-wireless.ssid",
+                "connection", "show", "uuid", profile_uuid,
+            ], timeout=5, check=False).strip() or None
+        try:
+            route_priority = int(priority)
+        except ValueError:
+            route_priority = 0
+        profiles.append({
+            "uuid": profile_uuid, "name": ssid or name, "kind": kind,
+            "interface": interface or None, "active": device not in ("", "--"),
+            "autoconnect": autoconnect.lower() == "yes",
+            "priority": route_priority,
+        })
+    profiles.sort(key=lambda item: (item["interface"] or "", -item["priority"], item["name"]))
+    return {"profiles": profiles}
+
+
+def owned_profile(profile_uuid):
+    if not isinstance(profile_uuid, str) or not UUID_RE.fullmatch(profile_uuid):
+        raise BrokerError("invalid connection profile identifier")
+    for profile in list_profiles()["profiles"]:
+        if profile["uuid"].lower() == profile_uuid.lower():
+            return profile
+    raise BrokerError("connection profile is not managed by WallVision")
+
+
+def set_profile_priority(request):
+    validate_keys(request, ("op", "uuid", "priority"))
+    profile = owned_profile(request["uuid"])
+    priority = request["priority"]
+    if not isinstance(priority, int) or isinstance(priority, bool) or not -999 <= priority <= 999:
+        raise BrokerError("invalid autoconnect priority")
+    run_exec([
+        NMCLI, "connection", "modify", "uuid", profile["uuid"],
+        "connection.autoconnect", "yes",
+        "connection.autoconnect-priority", str(priority),
+    ], timeout=10)
+    return {"updated": True, "uuid": profile["uuid"], "priority": priority}
+
+
+def delete_profile(request):
+    validate_keys(request, ("op", "uuid"))
+    profile = owned_profile(request["uuid"])
+    if profile["active"]:
+        raise BrokerError("active connection profile cannot be deleted")
+    run_exec([NMCLI, "connection", "delete", "uuid", profile["uuid"]], timeout=10)
+    return {"deleted": True, "uuid": profile["uuid"]}
+
+
+
+def validate_forwarding_request(request):
+    validate_keys(request, (
+        "op", "ingress_interface", "ingress_mac", "egress_interface",
+        "egress_mac", "source_cidr", "protocol", "external_port", "destination_ip",
+        "destination_port",
+    ))
+    if request["op"] != "add_forwarding":
+        raise BrokerError("unsupported forwarding operation")
+    ingress = validate_interface(request["ingress_interface"])
+    egress = validate_interface(request["egress_interface"])
+    if ingress == egress:
+        raise BrokerError("ingress and egress adapters must be different")
+    for field in ("ingress_mac", "egress_mac"):
+        mac = request[field]
+        if not isinstance(mac, str) or (mac and not MAC_RE.fullmatch(mac)):
+            raise BrokerError("invalid forwarding adapter MAC")
+    try:
+        source_network = ipaddress.ip_network(request["source_cidr"], strict=False)
+    except (ValueError, TypeError) as error:
+        raise BrokerError("invalid forwarding source CIDR") from error
+    if source_network.version != 4:
+        raise BrokerError("forwarding source CIDR must be IPv4")
+    protocol = request["protocol"]
+    if protocol not in ("tcp", "udp"):
+        raise BrokerError("forwarding protocol must be TCP or UDP")
+    external_port = request["external_port"]
+    destination_port = request["destination_port"]
+    for port in (external_port, destination_port):
+        if not isinstance(port, int) or isinstance(port, bool) or not 1 <= port <= 65535:
+            raise BrokerError("forwarding port must be between 1 and 65535")
+    try:
+        destination = ipaddress.ip_address(request["destination_ip"])
+    except (ValueError, TypeError) as error:
+        raise BrokerError("invalid forwarding destination address") from error
+    if destination.version != 4 or not (destination.is_private or destination.is_link_local):
+        raise BrokerError("forwarding destination must be a private IPv4 address")
+    if destination.is_loopback or destination.is_unspecified or destination.is_multicast:
+        raise BrokerError("invalid forwarding destination address")
+    return {
+        "ingress_interface": ingress, "ingress_mac": request["ingress_mac"].lower(),
+        "egress_interface": egress, "egress_mac": request["egress_mac"].lower(),
+        "source_cidr": str(source_network), "protocol": protocol, "external_port": external_port,
+        "destination_ip": str(destination), "destination_port": destination_port,
+    }
+
+
+def read_forwarding_state():
+    try:
+        with FORWARDING_STATE_PATH.open("r", encoding="utf-8") as stream:
+            state = json.load(stream)
+    except FileNotFoundError:
+        return {"ip_forward_original": None, "ip_forward_changed": False, "rules": []}
+    except (OSError, ValueError) as error:
+        raise BrokerError("forwarding state is unavailable") from error
+    if not isinstance(state, dict) or not isinstance(state.get("rules"), list):
+        raise BrokerError("forwarding state is invalid")
+    return state
+
+
+def current_ip_forward():
+    try:
+        value = IP_FORWARD_PATH.read_text(encoding="ascii").strip()
+    except OSError as error:
+        raise BrokerError("IPv4 forwarding sysctl is unavailable") from error
+    if value not in ("0", "1"):
+        raise BrokerError("IPv4 forwarding sysctl has an unexpected value")
+    return value
+
+
+def set_ip_forward(value):
+    if value not in ("0", "1"):
+        raise BrokerError("invalid IPv4 forwarding sysctl value")
+    try:
+        IP_FORWARD_PATH.write_text(value + "\n", encoding="ascii")
+    except OSError as error:
+        raise BrokerError("could not update IPv4 forwarding sysctl") from error
+
+
+def ensure_nft_chains():
+    run_exec([NFT, "add", "table", "ip", "wallvision"], timeout=10, check=False)
+    run_exec([
+        NFT, "add", "chain", "ip", "wallvision", "prerouting", "{",
+        "type", "nat", "hook", "prerouting", "priority", "dstnat", ";", "}",
+    ], timeout=10, check=False)
+    run_exec([
+        NFT, "add", "chain", "ip", "wallvision", "forward", "{",
+        "type", "filter", "hook", "forward", "priority", "filter", ";",
+        "policy", "accept", ";", "}",
+    ], timeout=10, check=False)
+
+
+def forwarding_comment(rule_id):
+    return "wallvision:" + rule_id
+
+
+def nft_rule_handle(chain, comment):
+    output = run_exec([NFT, "-a", "list", "chain", "ip", "wallvision", chain], timeout=10, check=False)
+    match = re.search(r'comment\s+"' + re.escape(comment) + r'".*?#\s*handle\s+(\d+)', output)
+    return match.group(1) if match else None
+
+
+def delete_nft_rule(chain, comment):
+    handle = nft_rule_handle(chain, comment)
+    if handle:
+        run_exec([NFT, "delete", "rule", "ip", "wallvision", chain, "handle", handle], timeout=10, check=False)
+
+
+def add_nft_prerouting_rule(rule):
+    tag = forwarding_comment(rule["id"])
+    run_exec([
+        NFT, "add", "rule", "ip", "wallvision", "prerouting",
+        "iifname", rule["ingress_interface"], "ip", "saddr", rule["source_cidr"], rule["protocol"], "dport",
+        str(rule["external_port"]), "dnat", "to",
+        rule["destination_ip"] + ":" + str(rule["destination_port"]),
+        "comment", tag,
+    ], timeout=10)
+
+
+def add_nft_forward_rule(rule):
+    tag = forwarding_comment(rule["id"])
+    run_exec([
+        NFT, "add", "rule", "ip", "wallvision", "forward",
+        "iifname", rule["ingress_interface"], "oifname", rule["egress_interface"],
+        "ip", "saddr", rule["source_cidr"], "ip", "daddr", rule["destination_ip"], rule["protocol"], "dport",
+        str(rule["destination_port"]), "ct", "status", "dnat", "accept",
+        "comment", tag,
+    ], timeout=10)
+
+
+def add_nft_rules(rule):
+    add_nft_prerouting_rule(rule)
+    add_nft_forward_rule(rule)
+
+
+def forwarding_timer_unit(rule_id):
+    return "wallvision-nat-rollback-" + rule_id
+
+
+def start_forwarding_timer(rule_id):
+    run_exec([
+        SYSTEMD_RUN, "--quiet", "--collect", "--unit=" + forwarding_timer_unit(rule_id),
+        "--on-active=" + str(ROLLBACK_SECONDS) + "s",
+        "/usr/bin/python3", HELPER, "--rollback-forwarding", rule_id,
+    ], timeout=15)
+
+
+def stop_forwarding_timer(rule_id):
+    unit = forwarding_timer_unit(rule_id)
+    run_exec([SYSTEMCTL, "stop", unit + ".timer", unit + ".service"], timeout=10, check=False)
+
+
+def add_forwarding(request):
+    config = validate_forwarding_request(request)
+    ingress = device_snapshot(config["ingress_interface"])
+    egress = device_snapshot(config["egress_interface"])
+    if config["ingress_mac"] and ingress["mac"] != config["ingress_mac"]:
+        raise BrokerError("ingress adapter MAC address changed")
+    if config["egress_mac"] and egress["mac"] != config["egress_mac"]:
+        raise BrokerError("egress adapter MAC address changed")
+    route = run_exec([IP, "-4", "route", "get", config["destination_ip"]], timeout=5)
+    route_fields = route.split()
+    if "dev" not in route_fields or route_fields[route_fields.index("dev") + 1] != config["egress_interface"]:
+        raise BrokerError("selected egress adapter is not the active route to the destination")
+
+    state = read_forwarding_state()
+    for existing in state["rules"]:
+        if (
+            existing["ingress_interface"] == config["ingress_interface"]
+            and existing["protocol"] == config["protocol"]
+            and existing["external_port"] == config["external_port"]
+        ):
+            raise BrokerError("an inbound rule already uses this interface, protocol and port")
+    original = state["ip_forward_original"]
+    changed = state["ip_forward_changed"]
+    if not state["rules"]:
+        original = current_ip_forward()
+        changed = original == "0"
+    rule_id = uuid.uuid4().hex
+    token = secrets.token_urlsafe(32)
+    rule = {
+        "id": rule_id, **config, "confirmed": False,
+        "token_sha256": hashlib.sha256(token.encode("ascii")).hexdigest(),
+    }
+    original_rules = list(state["rules"])
+    state["ip_forward_original"] = original
+    state["ip_forward_changed"] = changed
+    state["rules"] = original_rules + [rule]
+    prerouting_added = False
+    forward_added = False
+    try:
+        atomic_json(FORWARDING_STATE_PATH, state)
+        if changed:
+            set_ip_forward("1")
+        start_forwarding_timer(rule_id)
+        ensure_nft_chains()
+        add_nft_prerouting_rule(rule)
+        prerouting_added = True
+        add_nft_forward_rule(rule)
+        forward_added = True
+    except Exception as error:
+        cleanup_failed = False
+        tag = forwarding_comment(rule_id)
+        if prerouting_added:
+            try:
+                delete_nft_rule("prerouting", tag)
+            except BrokerError:
+                cleanup_failed = True
+        if forward_added:
+            try:
+                delete_nft_rule("forward", tag)
+            except BrokerError:
+                cleanup_failed = True
+        if not cleanup_failed:
+            try:
+                stop_forwarding_timer(rule_id)
+            except BrokerError:
+                pass
+            state["rules"] = original_rules
+            if original_rules:
+                atomic_json(FORWARDING_STATE_PATH, state)
+            else:
+                try:
+                    FORWARDING_STATE_PATH.unlink()
+                except FileNotFoundError:
+                    pass
+                if changed and original == "0":
+                    try:
+                        set_ip_forward("0")
+                    except BrokerError:
+                        pass
+        if isinstance(error, BrokerError):
+            raise
+        raise BrokerError("could not install the requested nftables forwarding rule") from error
+    public_rule = {key: value for key, value in rule.items() if key != "token_sha256"}
+    return {"rule": public_rule, "confirmation_token": token}
+
+
+def list_forwarding():
+    state = read_forwarding_state()
+    rules = [
+        {key: value for key, value in rule.items() if key != "token_sha256"}
+        for rule in state["rules"]
+    ]
+    return {"rules": rules}
+
+
+def confirm_forwarding(request):
+    validate_keys(request, ("op", "rule_id", "token"))
+    rule_id = request["rule_id"]
+    token = request["token"]
+    if not isinstance(rule_id, str) or not TXN_RE.fullmatch(rule_id):
+        raise BrokerError("invalid forwarding rule identifier")
+    if not isinstance(token, str) or not 1 <= len(token) <= 256:
+        raise BrokerError("invalid forwarding confirmation token")
+    try:
+        supplied_hash = hashlib.sha256(token.encode("ascii")).hexdigest()
+    except UnicodeEncodeError as error:
+        raise BrokerError("invalid forwarding confirmation token") from error
+    state = read_forwarding_state()
+    rule = next((item for item in state["rules"] if item.get("id") == rule_id), None)
+    if rule is None or rule.get("confirmed"):
+        raise BrokerError("forwarding rule is not awaiting confirmation")
+    if not hmac.compare_digest(supplied_hash, rule.get("token_sha256", "")):
+        raise BrokerError("forwarding confirmation failed")
+    rule["confirmed"] = True
+    rule.pop("token_sha256", None)
+    atomic_json(FORWARDING_STATE_PATH, state)
+    stop_forwarding_timer(rule_id)
+    return {"confirmed": True, "rule_id": rule_id}
+
+
+def rollback_forwarding(rule_id):
+    if not isinstance(rule_id, str) or not TXN_RE.fullmatch(rule_id):
+        raise BrokerError("invalid forwarding rule identifier")
+    state = read_forwarding_state()
+    rule = next((item for item in state["rules"] if item.get("id") == rule_id), None)
+    if rule is None or rule.get("confirmed"):
+        return {"rolled_back": False, "rule_id": rule_id}
+    return delete_forwarding({"op": "delete_forwarding", "rule_id": rule_id}, stop_timer=False)
+
+
+def delete_forwarding(request, stop_timer=True):
+    validate_keys(request, ("op", "rule_id"))
+    rule_id = request["rule_id"]
+    if not isinstance(rule_id, str) or not TXN_RE.fullmatch(rule_id):
+        raise BrokerError("invalid forwarding rule identifier")
+    state = read_forwarding_state()
+    rule = next((item for item in state["rules"] if item.get("id") == rule_id), None)
+    if rule is None:
+        raise BrokerError("forwarding rule does not exist")
+    tag = forwarding_comment(rule_id)
+    delete_nft_rule("prerouting", tag)
+    delete_nft_rule("forward", tag)
+    if stop_timer:
+        stop_forwarding_timer(rule_id)
+    state["rules"] = [item for item in state["rules"] if item.get("id") != rule_id]
+    if state["rules"]:
+        atomic_json(FORWARDING_STATE_PATH, state)
+    else:
+        if state.get("ip_forward_changed") and state.get("ip_forward_original") in ("0", "1"):
+            if current_ip_forward() == "1":
+                set_ip_forward(state["ip_forward_original"])
+        try:
+            FORWARDING_STATE_PATH.unlink()
+        except FileNotFoundError:
+            pass
+    return {"deleted": True, "rule_id": rule_id}
+
+
+def restore_forwarding():
+    state = read_forwarding_state()
+    pending = [rule["id"] for rule in state["rules"] if not rule.get("confirmed")]
+    rolled_back = 0
+    for rule_id in pending:
+        rollback_forwarding(rule_id)
+        rolled_back += 1
+    state = read_forwarding_state()
+    if not state["rules"]:
+        return {"restored": 0, "rolled_back": rolled_back}
+    set_ip_forward("1")
+    ensure_nft_chains()
+    restored = 0
+    for rule in state["rules"]:
+        tag = forwarding_comment(rule["id"])
+        if not nft_rule_handle("prerouting", tag):
+            add_nft_prerouting_rule(rule)
+        if not nft_rule_handle("forward", tag):
+            add_nft_forward_rule(rule)
+        restored += 1
+    return {"restored": restored, "rolled_back": rolled_back}
+
+
+def rollback_pending_network_transactions():
+    STATE_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
+    rolled_back = 0
+    for path in list(STATE_DIR.glob("*.json")):
+        transaction_id = path.stem
+        if TXN_RE.fullmatch(transaction_id):
+            rollback_transaction(transaction_id)
+            rolled_back += 1
+    return rolled_back
+
+
+def restore_network_state():
+    rolled_back = rollback_pending_network_transactions()
+    forwarding = restore_forwarding()
+    return {"transactions_rolled_back": rolled_back, **forwarding}
+
+
+def remove_all_network_state():
+    rollback_pending_network_transactions()
+    return remove_all_forwarding()
+
+
+def remove_all_forwarding():
+    state = read_forwarding_state()
+    removed = 0
+    for rule in list(state["rules"]):
+        delete_forwarding({"op": "delete_forwarding", "rule_id": rule["id"]})
+        removed += 1
+    return {"removed": removed}
+
+
+def dispatch(request):
+    operation = request.get("op")
+    if operation == "apply_profile":
+        return apply_profile(request)
+    if operation == "confirm":
+        return confirm_transaction(request)
+    if operation == "add_forwarding":
+        return add_forwarding(request)
+    if operation == "list_forwarding":
+        validate_keys(request, ("op",))
+        return list_forwarding()
+    if operation == "delete_forwarding":
+        return delete_forwarding(request)
+    if operation == "confirm_forwarding":
+        return confirm_forwarding(request)
+    if operation == "list_profiles":
+        validate_keys(request, ("op",))
+        return list_profiles()
+    if operation == "set_profile_priority":
+        return set_profile_priority(request)
+    if operation == "delete_profile":
+        return delete_profile(request)
+    if operation == "rollback":
+        validate_keys(request, ("op", "transaction_id", "token"))
+        _path, state = load_transaction(request["transaction_id"])
+        supplied = request["token"]
+        if not isinstance(supplied, str):
+            raise BrokerError("network transaction confirmation failed")
+        try:
+            supplied_hash = hashlib.sha256(supplied.encode("ascii")).hexdigest()
+        except UnicodeEncodeError as error:
+            raise BrokerError("network transaction confirmation failed") from error
+        if not hmac.compare_digest(supplied_hash, state.get("token_sha256", "")):
+            raise BrokerError("network transaction confirmation failed")
+        return rollback_transaction(request["transaction_id"])
+    raise BrokerError("unsupported network broker operation")
+
+
+def serve_connection(connection):
+    peer_uid(connection)
+    request = read_request(connection)
+    result = dispatch(request)
+    payload = json.dumps({"ok": True, **result}, separators=(",", ":")).encode("utf-8") + b"\n"
+    if len(payload) > MAX_OUTPUT:
+        raise BrokerError("response exceeds size limit")
+    connection.sendall(payload)
+
+
+def main():
+    if os.geteuid() != 0:
+        raise SystemExit("network broker must run as root")
+    if sys.argv[1:] and len(sys.argv) == 3 and sys.argv[1] == "--rollback":
+        rollback_transaction(sys.argv[2])
+        return 0
+    if sys.argv[1:] == ["--restore-network-state"]:
+        restore_network_state()
+        return 0
+    if sys.argv[1:] == ["--remove-network-state"]:
+        remove_all_network_state()
+        return 0
+    if len(sys.argv) == 3 and sys.argv[1] == "--rollback-forwarding":
+        rollback_forwarding(sys.argv[2])
+        return 0
+    server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM, fileno=os.dup(3))
+    connection, _address = server.accept()
+    with connection:
+        try:
+            serve_connection(connection)
+        except BrokerError as error:
+            payload = json.dumps({"ok": False, "error": str(error)}).encode("utf-8") + b"\n"
+            connection.sendall(payload[:MAX_OUTPUT])
+            return 2
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except BrokerError as error:
+        print("wallvision-network: " + str(error), file=sys.stderr)
+        raise SystemExit(2)

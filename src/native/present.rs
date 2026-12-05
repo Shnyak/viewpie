@@ -689,7 +689,7 @@ impl Card {
             width,
             height,
         };
-        self.draw_debug_overlay(&mut overlay, &["viewpie diagnostics".to_string()])?;
+        self.draw_debug_overlay(&mut overlay, &["WallVision diagnostics".to_string()])?;
         Ok(overlay)
     }
 
