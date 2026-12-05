@@ -141,6 +141,26 @@ class NetworkBrokerTests(unittest.TestCase):
                 stop.assert_called_once_with(txn)
                 self.assertIn("connection.autoconnect", run.call_args.args[0])
 
+    def test_profile_priority_only_accepts_wallvision_managed_uuid(self):
+        profile = {"uuid": "11111111-2222-3333-4444-555555555555", "active": False}
+        with patch.object(helper, "owned_profile", return_value=profile), patch.object(helper, "run_exec") as run:
+            result = helper.set_profile_priority({
+                "op": "set_profile_priority", "uuid": profile["uuid"], "priority": 50
+            })
+        self.assertTrue(result["updated"])
+        self.assertIn("connection.autoconnect-priority", run.call_args.args[0])
+        with patch.object(helper, "owned_profile", side_effect=helper.BrokerError("not owned")):
+            with self.assertRaises(helper.BrokerError):
+                helper.set_profile_priority({
+                    "op": "set_profile_priority", "uuid": profile["uuid"], "priority": 50
+                })
+
+    def test_active_saved_profile_cannot_be_deleted(self):
+        with patch.object(helper, "owned_profile", return_value={"uuid": "11111111-2222-3333-4444-555555555555", "active": True}), patch.object(helper, "run_exec") as run:
+            with self.assertRaises(helper.BrokerError):
+                helper.delete_profile({"op": "delete_profile", "uuid": "11111111-2222-3333-4444-555555555555"})
+            run.assert_not_called()
+
     def test_rollback_restores_previous_profile_and_removes_candidate(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

@@ -33,6 +33,7 @@ ROLLBACK_SECONDS = 90
 INTERFACE_RE = re.compile(r"^[A-Za-z0-9_.:-]{1,15}$")
 MAC_RE = re.compile(r"^(?:[0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}$")
 TXN_RE = re.compile(r"^[0-9a-f]{32}$")
+UUID_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 ENV = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LANG": "C", "LC_ALL": "C"}
 
 
@@ -481,12 +482,90 @@ def rollback_transaction(transaction_id):
         lock.close()
 
 
+
+def list_profiles():
+    output = run_exec([
+        NMCLI, "--terse", "--escape", "yes", "--fields",
+        "UUID,NAME,TYPE,DEVICE,AUTOCONNECT,AUTOCONNECT-PRIORITY",
+        "connection", "show",
+    ], timeout=10)
+    profiles = []
+    for line in output.splitlines():
+        fields = split_nmcli(line)
+        if len(fields) < 6:
+            continue
+        profile_uuid, name, kind, device, autoconnect, priority = fields[:6]
+        if not name.startswith("WallVision-") or not UUID_RE.fullmatch(profile_uuid):
+            continue
+        interface = run_exec([
+            NMCLI, "--get-values", "connection.interface-name",
+            "connection", "show", "uuid", profile_uuid,
+        ], timeout=5, check=False).strip()
+        ssid = None
+        if kind == "wifi":
+            ssid = run_exec([
+                NMCLI, "--get-values", "802-11-wireless.ssid",
+                "connection", "show", "uuid", profile_uuid,
+            ], timeout=5, check=False).strip() or None
+        try:
+            route_priority = int(priority)
+        except ValueError:
+            route_priority = 0
+        profiles.append({
+            "uuid": profile_uuid, "name": ssid or name, "kind": kind,
+            "interface": interface or None, "active": device not in ("", "--"),
+            "autoconnect": autoconnect.lower() == "yes",
+            "priority": route_priority,
+        })
+    profiles.sort(key=lambda item: (item["interface"] or "", -item["priority"], item["name"]))
+    return {"profiles": profiles}
+
+
+def owned_profile(profile_uuid):
+    if not isinstance(profile_uuid, str) or not UUID_RE.fullmatch(profile_uuid):
+        raise BrokerError("invalid connection profile identifier")
+    for profile in list_profiles()["profiles"]:
+        if profile["uuid"].lower() == profile_uuid.lower():
+            return profile
+    raise BrokerError("connection profile is not managed by WallVision")
+
+
+def set_profile_priority(request):
+    validate_keys(request, ("op", "uuid", "priority"))
+    profile = owned_profile(request["uuid"])
+    priority = request["priority"]
+    if not isinstance(priority, int) or isinstance(priority, bool) or not -999 <= priority <= 999:
+        raise BrokerError("invalid autoconnect priority")
+    run_exec([
+        NMCLI, "connection", "modify", "uuid", profile["uuid"],
+        "connection.autoconnect", "yes",
+        "connection.autoconnect-priority", str(priority),
+    ], timeout=10)
+    return {"updated": True, "uuid": profile["uuid"], "priority": priority}
+
+
+def delete_profile(request):
+    validate_keys(request, ("op", "uuid"))
+    profile = owned_profile(request["uuid"])
+    if profile["active"]:
+        raise BrokerError("active connection profile cannot be deleted")
+    run_exec([NMCLI, "connection", "delete", "uuid", profile["uuid"]], timeout=10)
+    return {"deleted": True, "uuid": profile["uuid"]}
+
+
 def dispatch(request):
     operation = request.get("op")
     if operation == "apply_profile":
         return apply_profile(request)
     if operation == "confirm":
         return confirm_transaction(request)
+    if operation == "list_profiles":
+        validate_keys(request, ("op",))
+        return list_profiles()
+    if operation == "set_profile_priority":
+        return set_profile_priority(request)
+    if operation == "delete_profile":
+        return delete_profile(request)
     if operation == "rollback":
         validate_keys(request, ("op", "transaction_id", "token"))
         _path, state = load_transaction(request["transaction_id"])
