@@ -259,8 +259,14 @@ pub async fn setup_master_password(
     }
     let mut salt = [0u8; 16];
     rand_bytes(&mut salt).map_err(|error| ApiError::Internal(error.to_string()))?;
-    let hash = derive_password_hash(&input.password, &salt, PASSWORD_ITERATIONS)
-        .map_err(ApiError::Internal)?;
+    let password = input.password;
+    let salt_for_hash = salt.to_vec();
+    let hash = tokio::task::spawn_blocking(move || {
+        derive_password_hash(&password, &salt_for_hash, PASSWORD_ITERATIONS)
+    })
+    .await
+    .map_err(|error| ApiError::Internal(error.to_string()))?
+    .map_err(ApiError::Internal)?;
     let record = PasswordRecord {
         version: 1,
         iterations: PASSWORD_ITERATIONS,
