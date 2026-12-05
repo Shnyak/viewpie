@@ -1,0 +1,233 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const net = require("node:net");
+const os = require("node:os");
+const path = require("node:path");
+const { spawn } = require("node:child_process");
+const { chromium } = require("playwright");
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function freePort() {
+  const listener = net.createServer();
+  await new Promise((resolve, reject) => {
+    listener.once("error", reject);
+    listener.listen(0, "127.0.0.1", resolve);
+  });
+  const port = listener.address().port;
+  await new Promise((resolve) => listener.close(resolve));
+  return port;
+}
+
+async function waitForApi(url, child, stderr) {
+  const deadline = Date.now() + 15000;
+  while (Date.now() < deadline) {
+    if (child.exitCode !== null || child.signalCode !== null) {
+      throw new Error("headless server exited before becoming ready:\n" + stderr());
+    }
+    try {
+      const response = await fetch(url);
+      if (response.ok) return;
+    } catch (_) {
+      // The listener has not bound yet.
+    }
+    await sleep(100);
+  }
+  throw new Error("headless server did not become ready:\n" + stderr());
+}
+
+async function waitFor(page, predicate, description, timeout = 12000) {
+  try {
+    await page.waitForFunction(predicate, null, { timeout });
+  } catch (error) {
+    throw new Error(description + ": " + error.message);
+  }
+}
+
+async function main() {
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "wallvision-browser-e2e-"));
+  const configPath = path.join(tempDir, "wallvision.yaml");
+  const authPath = path.join(tempDir, "auth.json");
+  const backupPath = path.join(tempDir, "wallvision-backup.wvb");
+  const port = await freePort();
+  const baseUrl = "http://127.0.0.1:" + port;
+  const serviceToken = "browser-e2e-service-token";
+  const masterPassword = "browser-e2e-master-password-2026";
+  const backupPassphrase = "browser-e2e-backup-passphrase-2026";
+
+  fs.copyFileSync(path.join(__dirname, "fixtures", "web_manager_browser.yaml"), configPath);
+
+  let serverStderr = "";
+  const server = spawn(
+    path.resolve("target/debug/wallvision-headless"),
+    [configPath],
+    {
+      env: {
+        ...process.env,
+        WALLVISION_API_BIND: "127.0.0.1:" + port,
+        WALLVISION_RESTART_TOKEN: serviceToken,
+        WALLVISION_AUTH_FILE: authPath,
+        RUST_LOG: "warn"
+      },
+      stdio: ["ignore", "ignore", "pipe"]
+    }
+  );
+  server.stderr.on("data", (chunk) => {
+    serverStderr = (serverStderr + chunk.toString()).slice(-12000);
+  });
+
+  let browser;
+  try {
+    await waitForApi(baseUrl + "/api/auth/status", server, () => serverStderr);
+    browser = await chromium.launch({
+      headless: true,
+      args: ["--no-sandbox", "--disable-dev-shm-usage"]
+    });
+    const context = await browser.newContext({
+      acceptDownloads: true,
+      viewport: { width: 1280, height: 900 }
+    });
+    const page = await context.newPage();
+    const pageErrors = [];
+    page.on("pageerror", (error) => pageErrors.push(error.message));
+    page.on("dialog", (dialog) => dialog.accept());
+
+    await page.goto(baseUrl + "/manager", { waitUntil: "domcontentloaded" });
+    await waitFor(
+      page,
+      () => document.querySelector("#connection")?.textContent === "Подключено",
+      "Manager did not connect"
+    );
+    assert.equal(await page.locator("#manager").isVisible(), true);
+    assert.equal(await page.locator("#login").isVisible(), false);
+    await waitFor(
+      page,
+      () => document.querySelector("#camera-list")?.textContent.includes("yard"),
+      "Initial camera list did not load"
+    );
+
+    // A clean boot exposes the wall and Manager without asking for the master password.
+    await page.locator('[data-tab="cameras"]').click();
+    await page.locator("#camera-add-toggle").click();
+    await page.locator("#camera-name").fill("browser_cam");
+    await page.locator("#camera-url").fill(
+      "rtsp://127.0.0.1:8554/e2e?username=viewer&password=browser-secret&channel=1"
+    );
+    await page.locator("#camera-submit").click();
+    await waitFor(page, () => !document.querySelector("#login").hidden, "Camera creation did not request authorization");
+    assert.equal(await page.locator("#token").isVisible(), true);
+    await page.locator("#token").fill(serviceToken);
+    await page.locator("#master-password").fill(masterPassword);
+    await page.locator("#auth-submit").click();
+    await waitFor(
+      page,
+      () => document.querySelector("#camera-list")?.textContent.includes("browser_cam")
+        && document.querySelector("#camera-form").hidden,
+      "Camera creation did not complete"
+    );
+    assert.equal(await page.locator("#login").isVisible(), false);
+
+    // Query-string credentials are masked in the editor and retained on an unchanged edit.
+    await page.locator('button.camera-edit[data-name="browser_cam"]').click();
+    let maskedUrl = await page.locator("#camera-url").inputValue();
+    assert(maskedUrl.includes("username=••••••"));
+    assert(maskedUrl.includes("password=••••••"));
+    assert(!maskedUrl.includes("browser-secret"));
+    await page.locator("#camera-url").fill(maskedUrl.replace("channel=1", "channel=2"));
+    await page.locator("#camera-submit").click();
+    await waitFor(page, () => document.querySelector("#camera-form").hidden, "Camera edit did not complete");
+    await page.locator('button.camera-edit[data-name="browser_cam"]').click();
+    maskedUrl = await page.locator("#camera-url").inputValue();
+    assert(maskedUrl.includes("channel=2"));
+    assert(maskedUrl.includes("password=••••••"));
+    await page.locator("#camera-cancel").click();
+
+    // The session survives a browser reload; logout then makes camera writes ask again.
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await waitFor(
+      page,
+      () => document.querySelector("#connection")?.textContent === "Подключено",
+      "Manager did not reconnect after reload"
+    );
+    assert.equal(await page.locator("#login").isVisible(), false);
+    await page.locator("#logout").click();
+    await waitFor(
+      page,
+      () => document.querySelector("#toast")?.textContent.includes("Разрешение на изменение камер заблокировано"),
+      "Logout did not finish"
+    );
+
+    // Backup export is intentionally independent of the camera master session.
+    await page.locator('[data-tab="settings"]').click();
+    await page.locator("#backup-export-passphrase").fill(backupPassphrase);
+    const downloadPromise = page.waitForEvent("download");
+    await page.locator("#backup-export-form button[type='submit']").click();
+    const download = await downloadPromise;
+    await download.saveAs(backupPath);
+    const archive = fs.readFileSync(backupPath);
+    assert(archive.subarray(0, 8).equals(Buffer.from("WVBACK1\0")));
+    assert.equal(await page.locator("#backup-export-passphrase").inputValue(), "");
+
+    // Deleting a camera is a protected write, even from the same browser origin.
+    await page.locator('[data-tab="cameras"]').click();
+    await page.locator('button.camera-delete[data-name="browser_cam"]').click();
+    await waitFor(page, () => !document.querySelector("#login").hidden, "Camera deletion did not request master password");
+    assert.equal(await page.locator("#token").isVisible(), false);
+    await page.locator("#master-password").fill(masterPassword);
+    await page.locator("#auth-submit").click();
+    await waitFor(
+      page,
+      () => !document.querySelector("#camera-list")?.textContent.includes("browser_cam"),
+      "Camera deletion did not complete"
+    );
+
+    // Restore also works without a camera session and writes encrypted credentials back to disk.
+    await page.locator("#logout").click();
+    await waitFor(
+      page,
+      () => document.querySelector("#toast")?.textContent.includes("Разрешение на изменение камер заблокировано"),
+      "Second logout did not finish"
+    );
+    await page.locator('[data-tab="settings"]').click();
+    await page.locator("#backup-file").setInputFiles(backupPath);
+    await page.locator("#backup-restore-passphrase").fill(backupPassphrase);
+    await page.locator("#backup-restore-form button[type='submit']").click();
+    await waitFor(
+      page,
+      () => document.querySelector("#backup-message")?.textContent.includes("Конфигурация восстановлена"),
+      "Backup restore did not complete",
+      20000
+    );
+    assert.equal(await page.locator("#login").isVisible(), false);
+    assert.equal(await page.locator("#backup-restore-passphrase").inputValue(), "");
+    const restoredConfig = fs.readFileSync(configPath, "utf8");
+    assert(restoredConfig.includes("browser_cam"));
+    assert(restoredConfig.includes("wv1:"));
+    assert(!restoredConfig.includes("browser-secret"));
+
+    // Mobile viewport smoke check: the navigation and Manager remain available.
+    await page.setViewportSize({ width: 390, height: 844 });
+    assert.equal(await page.locator("#manager").isVisible(), true);
+    assert.equal(await page.locator('[data-tab="cameras"]').isVisible(), true);
+    assert.deepEqual(pageErrors, [], "browser reported uncaught JavaScript errors");
+
+    console.log("Web Manager browser E2E passed");
+  } finally {
+    if (browser) await browser.close();
+    if (server.exitCode === null && server.signalCode === null) {
+      server.kill("SIGTERM");
+      await Promise.race([
+        new Promise((resolve) => server.once("exit", resolve)),
+        sleep(3000)
+      ]);
+    }
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  }
+}
+
+main().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});
