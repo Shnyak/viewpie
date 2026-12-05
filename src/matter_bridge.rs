@@ -118,11 +118,7 @@ impl MatterCoreAdapter {
     /// Turning an endpoint on selects that panel. Turning an inactive endpoint
     /// off is already satisfied. The currently active panel cannot be turned
     /// off by itself because WallVision always keeps one panel selected.
-    pub async fn set_panel_active(
-        &self,
-        panel_id: &str,
-        on: bool,
-    ) -> Result<(), BridgeError> {
+    pub async fn set_panel_active(&self, panel_id: &str, on: bool) -> Result<(), BridgeError> {
         self.state
             .manager
             .get_panel(panel_id)
@@ -135,7 +131,6 @@ impl MatterCoreAdapter {
 
         let active_panel = self.state.manager.active_id().await;
         ensure_panel_can_be_disabled(panel_id, &active_panel)
-
     }
 
     /// Control the physical display without changing the selected panel.
@@ -205,7 +200,8 @@ mod tests {
 
     #[test]
     fn panel_endpoint_ids_are_stable_for_sorted_input() {
-        let ids = ["garage", "house", "yard"];
+        let mut ids = vec!["yard", "garage", "house"];
+        ids.sort();
         let endpoints: Vec<(u16, &str)> = ids
             .iter()
             .enumerate()
