@@ -175,28 +175,7 @@ pub async fn get_device_info(
             "provide a non-empty username when supplying ONVIF credentials",
         ));
     }
-    let url = reqwest::Url::parse(&request.xaddr)
-        .map_err(|_| ApiError::bad_request("invalid ONVIF XAddr"))?;
-    if !matches!(url.scheme(), "http" | "https")
-        || url.username() != ""
-        || url.password().is_some()
-        || url.fragment().is_some()
-    {
-        return Err(ApiError::bad_request(
-            "ONVIF XAddr must be an HTTP(S) URL without embedded credentials or fragment",
-        ));
-    }
-    let host = url
-        .host_str()
-        .ok_or_else(|| ApiError::bad_request("ONVIF XAddr has no host"))?;
-    let address = host
-        .parse::<Ipv4Addr>()
-        .map_err(|_| ApiError::bad_request("ONVIF XAddr must use a literal IPv4 address"))?;
-    if !(address.is_private() || address.is_link_local()) || address.is_loopback() {
-        return Err(ApiError::bad_request(
-            "ONVIF target must be on a private or link-local IPv4 network",
-        ));
-    }
+    let (url, address) = validate_onvif_xaddr(&request.xaddr)?;
 
     let client = reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(3))
@@ -236,14 +215,19 @@ pub async fn get_device_info(
             "ONVIF response exceeds 64 KiB".into(),
         ));
     }
-    let bytes = response
-        .bytes()
+    let mut bytes = Vec::new();
+    let mut response = response;
+    while let Some(chunk) = response
+        .chunk()
         .await
-        .map_err(|_| ApiError::Unavailable("could not read ONVIF response".into()))?;
-    if bytes.len() > 65_536 {
-        return Err(ApiError::Unavailable(
-            "ONVIF response exceeds 64 KiB".into(),
-        ));
+        .map_err(|_| ApiError::Unavailable("could not read ONVIF response".into()))?
+    {
+        if bytes.len() + chunk.len() > 65_536 {
+            return Err(ApiError::Unavailable(
+                "ONVIF response exceeds 64 KiB".into(),
+            ));
+        }
+        bytes.extend_from_slice(&chunk);
     }
     let xml = std::str::from_utf8(&bytes)
         .map_err(|_| ApiError::Unavailable("ONVIF response is not UTF-8 XML".into()))?;
@@ -255,6 +239,32 @@ pub async fn get_device_info(
         serial_number: extract_local_element(xml, "SerialNumber").map(|v| xml_unescape(&v)),
         hardware_id: extract_local_element(xml, "HardwareId").map(|v| xml_unescape(&v)),
     }))
+}
+
+fn validate_onvif_xaddr(value: &str) -> Result<(reqwest::Url, Ipv4Addr), ApiError> {
+    let url = reqwest::Url::parse(value)
+        .map_err(|_| ApiError::bad_request("invalid ONVIF XAddr"))?;
+    if !matches!(url.scheme(), "http" | "https")
+        || url.username() != ""
+        || url.password().is_some()
+        || url.fragment().is_some()
+    {
+        return Err(ApiError::bad_request(
+            "ONVIF XAddr must be an HTTP(S) URL without embedded credentials or fragment",
+        ));
+    }
+    let host = url
+        .host_str()
+        .ok_or_else(|| ApiError::bad_request("ONVIF XAddr has no host"))?;
+    let address = host
+        .parse::<Ipv4Addr>()
+        .map_err(|_| ApiError::bad_request("ONVIF XAddr must use a literal IPv4 address"))?;
+    if !(address.is_private() || address.is_link_local()) || address.is_loopback() {
+        return Err(ApiError::bad_request(
+            "ONVIF target must be on a private or link-local IPv4 network",
+        ));
+    }
+    Ok((url, address))
 }
 
 #[derive(Clone, Copy)]
@@ -333,7 +343,21 @@ fn xml_unescape(value: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{cidr_contains, extract_local_element, parse_cidr, url_host, xml_unescape};
+    use super::{
+        cidr_contains, extract_local_element, parse_cidr, url_host, validate_onvif_xaddr,
+        xml_unescape,
+    };
+
+    #[test]
+    fn onvif_endpoint_validation_rejects_non_lan_and_ambiguous_targets() {
+        assert!(validate_onvif_xaddr("http://192.168.1.20/onvif/device_service").is_ok());
+        assert!(validate_onvif_xaddr("https://169.254.1.20/onvif/device_service").is_ok());
+        assert!(validate_onvif_xaddr("http://8.8.8.8/onvif/device_service").is_err());
+        assert!(validate_onvif_xaddr("http://127.0.0.1/onvif/device_service").is_err());
+        assert!(validate_onvif_xaddr("http://camera.local/onvif/device_service").is_err());
+        assert!(validate_onvif_xaddr("http://user:pass@192.168.1.20/onvif").is_err());
+        assert!(validate_onvif_xaddr("http://192.168.1.20/onvif#fragment").is_err());
+    }
 
     #[test]
     fn extracts_namespace_prefixed_onvif_fields() {
