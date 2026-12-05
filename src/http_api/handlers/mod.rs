@@ -3,6 +3,7 @@
 
 //! Endpoint handlers grouped by resource.
 
+pub mod backup;
 pub mod cameras;
 pub mod control;
 pub mod discovery;
