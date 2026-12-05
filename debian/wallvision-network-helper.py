@@ -255,7 +255,13 @@ def validate_profile_request(request):
     security = request.get("security", "open")
     password = request.get("password")
     if kind == "wifi":
-        if not isinstance(ssid, str) or not ssid or len(ssid.encode("utf-8")) > 32 or any(ord(c) < 32 for c in ssid):
+        if not isinstance(ssid, str) or not ssid or any(ord(c) < 32 for c in ssid):
+            raise BrokerError("invalid Wi-Fi SSID")
+        try:
+            ssid_length = len(ssid.encode("utf-8"))
+        except UnicodeEncodeError as error:
+            raise BrokerError("invalid Wi-Fi SSID encoding") from error
+        if ssid_length > 32:
             raise BrokerError("invalid Wi-Fi SSID")
         if security not in ("open", "wpa-psk", "sae"):
             raise BrokerError("unsupported Wi-Fi security mode")
@@ -264,7 +270,10 @@ def validate_profile_request(request):
         if security in ("wpa-psk", "sae"):
             if not isinstance(password, str):
                 raise BrokerError("Wi-Fi password is required")
-            encoded_length = len(password.encode("utf-8"))
+            try:
+                encoded_length = len(password.encode("utf-8"))
+            except UnicodeEncodeError as error:
+                raise BrokerError("invalid Wi-Fi password encoding") from error
             if security == "wpa-psk":
                 valid_passphrase = 8 <= encoded_length <= 63 and all(32 <= ord(c) <= 126 for c in password)
                 valid_hex = len(password) == 64 and all(c in "0123456789abcdefABCDEF" for c in password)
@@ -479,7 +488,10 @@ def confirm_transaction(request):
         token = request["token"]
         if not isinstance(token, str) or len(token) > 256:
             raise BrokerError("invalid confirmation token")
-        supplied = hashlib.sha256(token.encode("utf-8")).hexdigest()
+        try:
+            supplied = hashlib.sha256(token.encode("ascii")).hexdigest()
+        except UnicodeEncodeError as error:
+            raise BrokerError("invalid confirmation token") from error
         if not hmac.compare_digest(supplied, state.get("token_sha256", "")):
             raise BrokerError("network transaction confirmation failed")
         if state.get("status") != "pending":
@@ -858,9 +870,13 @@ def dispatch(request):
         validate_keys(request, ("op", "transaction_id", "token"))
         _path, state = load_transaction(request["transaction_id"])
         supplied = request["token"]
-        if not isinstance(supplied, str) or not hmac.compare_digest(
-            hashlib.sha256(supplied.encode("utf-8")).hexdigest(), state.get("token_sha256", "")
-        ):
+        if not isinstance(supplied, str):
+            raise BrokerError("network transaction confirmation failed")
+        try:
+            supplied_hash = hashlib.sha256(supplied.encode("ascii")).hexdigest()
+        except UnicodeEncodeError as error:
+            raise BrokerError("network transaction confirmation failed") from error
+        if not hmac.compare_digest(supplied_hash, state.get("token_sha256", "")):
             raise BrokerError("network transaction confirmation failed")
         return rollback_transaction(request["transaction_id"])
     raise BrokerError("unsupported network broker operation")

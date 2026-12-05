@@ -122,6 +122,17 @@ class NetworkBrokerTests(unittest.TestCase):
                 self.assertNotIn(secret, json.dumps(state))
                 self.assertEqual(state["token_sha256"], hashlib.sha256(result["token"].encode()).hexdigest())
 
+    def test_wifi_profile_rejects_invalid_unicode_without_uncaught_exception(self):
+        for field, value in (("ssid", "\ud800"), ("password", "\ud800")):
+            request = {
+                "op": "apply_profile", "interface": "wlan0", "expected_mac": "",
+                "kind": "wifi", "ssid": "Office", "security": "sae",
+                "password": "sae-password", "ipv4": {"method": "auto"},
+            }
+            request[field] = value
+            with self.assertRaises(helper.BrokerError):
+                helper.validate_profile_request(request)
+
     def test_wpa3_sae_uses_sae_key_management(self):
         profile = helper.validate_profile_request({
             "op": "apply_profile", "interface": "wlan0", "expected_mac": "",
