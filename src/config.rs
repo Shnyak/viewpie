@@ -858,13 +858,19 @@ panels:
     #[test]
     fn legacy_plaintext_credentials_are_migrated_on_first_load() {
         let secret = "legacy-user:legacy-password";
-        let yaml = SAMPLE.replace("rtsp://10.0.0.5/yard_sub", &format!("rtsp://{secret}@10.0.0.5/yard_sub"));
+        let yaml = SAMPLE.replace(
+            "rtsp://10.0.0.5/yard_sub",
+            &format!("rtsp://{secret}@10.0.0.5/yard_sub"),
+        );
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("wallvision.yaml");
         std::fs::write(&path, &yaml).unwrap();
 
         let loaded = Config::load(path.to_str().unwrap()).unwrap();
-        assert_eq!(loaded.feeds["yard"].url, format!("rtsp://{secret}@10.0.0.5/yard_sub"));
+        assert_eq!(
+            loaded.feeds["yard"].url,
+            format!("rtsp://{secret}@10.0.0.5/yard_sub")
+        );
         let migrated = std::fs::read_to_string(&path).unwrap();
         assert!(!migrated.contains(secret));
         assert!(migrated.contains("wv1:"));
