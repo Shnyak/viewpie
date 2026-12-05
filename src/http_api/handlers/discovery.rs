@@ -649,8 +649,8 @@ fn xml_unescape(value: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        cidr_contains, extract_local_element, parse_cidr, url_host, validate_onvif_xaddr,
-        xml_unescape,
+        cidr_contains, extract_local_element, extract_media_xaddr, extract_profiles, parse_cidr,
+        url_host, validate_onvif_xaddr, xml_unescape,
     };
 
     #[test]
@@ -662,6 +662,34 @@ mod tests {
         assert!(validate_onvif_xaddr("http://camera.local/onvif/device_service").is_err());
         assert!(validate_onvif_xaddr("http://user:pass@192.168.1.20/onvif").is_err());
         assert!(validate_onvif_xaddr("http://192.168.1.20/onvif#fragment").is_err());
+    }
+
+    #[test]
+    fn extracts_onvif_media_endpoint_and_profiles() {
+        let capabilities = r#"<tds:Capabilities><tt:Media><tt:XAddr>http://192.168.1.20/onvif/media</tt:XAddr></tt:Media></tds:Capabilities>"#;
+        assert_eq!(
+            extract_media_xaddr(capabilities).as_deref(),
+            Some("http://192.168.1.20/onvif/media")
+        );
+
+        let profiles = r#"<trt:GetProfilesResponse>
+<trt:Profiles token="Profile_1"><tt:Name>Main Stream</tt:Name></trt:Profiles>
+<trt:Profiles token="Profile_2"><tt:Name>Sub Stream</tt:Name></trt:Profiles>
+</trt:GetProfilesResponse>"#;
+        let parsed = extract_profiles(profiles);
+        assert_eq!(parsed.len(), 2);
+        assert_eq!(parsed[0].token, "Profile_1");
+        assert_eq!(parsed[0].name.as_deref(), Some("Main Stream"));
+        assert_eq!(parsed[1].token, "Profile_2");
+        assert_eq!(parsed[1].name.as_deref(), Some("Sub Stream"));
+    }
+
+    #[test]
+    fn xml_escape_protects_profile_token() {
+        assert_eq!(
+            super::xml_escape("Main&<stream>"),
+            "Main&amp;&lt;stream&gt;"
+        );
     }
 
     #[test]
