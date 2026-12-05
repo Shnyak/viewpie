@@ -152,6 +152,22 @@ class NetworkBrokerTests(unittest.TestCase):
                 stop.assert_called_once_with(txn)
                 self.assertIn("connection.autoconnect", run.call_args.args[0])
 
+    def test_saved_profile_listing_normalizes_networkmanager_types(self):
+        uuid = "11111111-2222-3333-4444-555555555555"
+        output = uuid + ":WallVision-wlan0-" + uuid + ":802-11-wireless:wlan0:yes:25"
+        def fake_run(command, **_kwargs):
+            if "connection.interface-name" in command:
+                return "wlan0"
+            if "802-11-wireless.ssid" in command:
+                return "Office"
+            return output
+        with patch.object(helper, "run_exec", side_effect=fake_run):
+            profiles = helper.list_profiles()["profiles"]
+        self.assertEqual(len(profiles), 1)
+        self.assertEqual(profiles[0]["kind"], "wifi")
+        self.assertEqual(profiles[0]["name"], "Office")
+        self.assertEqual(profiles[0]["priority"], 25)
+
     def test_profile_priority_only_accepts_wallvision_managed_uuid(self):
         profile = {"uuid": "11111111-2222-3333-4444-555555555555", "active": False}
         with patch.object(helper, "owned_profile", return_value=profile), patch.object(helper, "run_exec") as run:

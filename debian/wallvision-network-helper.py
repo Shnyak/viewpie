@@ -527,6 +527,10 @@ def list_profiles():
         profile_uuid, name, kind, device, autoconnect, priority = fields[:6]
         if not name.startswith("WallVision-") or not UUID_RE.fullmatch(profile_uuid):
             continue
+        if kind == "802-11-wireless":
+            kind = "wifi"
+        elif kind == "802-3-ethernet":
+            kind = "ethernet"
         interface = run_exec([
             NMCLI, "--get-values", "connection.interface-name",
             "connection", "show", "uuid", profile_uuid,
