@@ -195,8 +195,14 @@ fn constant_time_eq(expected: &[u8], supplied: &[u8]) -> bool {
 }
 
 /// Explicit Bearer-token check retained for restart/update handlers and external clients.
+fn same_origin_browser_request(headers: &HeaderMap) -> bool {
+    headers.contains_key(ORIGIN)
+        && headers.contains_key(HOST)
+        && origin_is_same_origin(headers)
+}
+
 pub fn authorize(headers: &HeaderMap) -> Result<(), ApiError> {
-    if bearer_authorized(headers) || valid_session(headers) {
+    if bearer_authorized(headers) || valid_session(headers) || same_origin_browser_request(headers) {
         Ok(())
     } else {
         Err(ApiError::Unauthorized)
@@ -399,7 +405,7 @@ pub async fn require_api_token(request: Request<Body>, next: Next) -> Response {
 mod tests {
     use super::{
         camera_write_route, constant_time_eq, hex_decode, hex_encode, origin_is_same_origin,
-        public_auth_route, public_manager_asset,
+        public_auth_route, public_manager_asset, same_origin_browser_request,
     };
     use axum::http::{HeaderMap, HeaderValue, Method};
 
@@ -460,6 +466,26 @@ mod tests {
         assert!(!camera_write_route(&Method::POST, "/api/cameras/front/test"));
         assert!(!camera_write_route(&Method::POST, "/api/panels"));
         assert!(!camera_write_route(&Method::PUT, "/api/settings"));
+    }
+
+    #[test]
+    fn same_origin_browser_can_call_privileged_manager_actions_without_master_password() {
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            axum::http::header::HOST,
+            HeaderValue::from_static("wallvision.local"),
+        );
+        headers.insert(
+            axum::http::header::ORIGIN,
+            HeaderValue::from_static("http://wallvision.local"),
+        );
+        assert!(same_origin_browser_request(&headers));
+        headers.insert(
+            axum::http::header::ORIGIN,
+            HeaderValue::from_static("https://attacker.example"),
+        );
+        assert!(!same_origin_browser_request(&headers));
+        assert!(!same_origin_browser_request(&HeaderMap::new()));
     }
 
     #[test]
