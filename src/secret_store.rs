@@ -23,7 +23,7 @@ const NONCE_LEN: usize = 12;
 const TAG_LEN: usize = 16;
 const BACKUP_MAGIC: &[u8; 8] = b"WVBACK1\0";
 const BACKUP_SALT_LEN: usize = 16;
-const BACKUP_KDF_ROUNDS: u32 = 600_000;
+const BACKUP_KDF_ROUNDS: usize = 600_000;
 const MAX_BACKUP_SIZE: usize = 16 * 1024 * 1024;
 
 fn key_path(config_path: &str) -> PathBuf {
