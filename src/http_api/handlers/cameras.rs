@@ -312,26 +312,99 @@ pub async fn test_camera(
 /// Restore an existing credential when a masked API URL is submitted unchanged.
 /// This lets the UI edit host/path without ever reading the password.
 fn restore_masked_credentials(incoming: &str, previous: &str) -> String {
-    const MASK: &str = "••••••@";
-    if !incoming.contains(MASK) {
-        return incoming.to_string();
+    const MASK: &str = "••••••";
+    let mut restored = incoming.to_string();
+
+    // Preserve user-info credentials when the browser submits the masked URL.
+    if let (Some((scheme, incoming_rest)), Some((previous_scheme, previous_rest))) =
+        (incoming.split_once("://"), previous.split_once("://"))
+    {
+        if scheme == previous_scheme && incoming_rest.contains(MASK) {
+            if let (Some((previous_userinfo, _)), Some((_, incoming_after_mask))) = (
+                previous_rest.split_once('@'),
+                incoming_rest.split_once(MASK),
+            ) {
+                restored = format!("{scheme}://{previous_userinfo}@{incoming_after_mask}");
+            }
+        }
     }
-    let Some((scheme, incoming_rest)) = incoming.split_once("://") else {
-        return incoming.to_string();
+
+    // Some camera vendors put usernames, passwords or tokens in the query
+    // string instead of RTSP user-info. Restore only masked secret values,
+    // matching each key and occurrence against the previous stored URL.
+    let Some((incoming_base, incoming_query_and_fragment)) = restored.split_once('?') else {
+        return restored;
     };
-    let Some((previous_scheme, previous_rest)) = previous.split_once("://") else {
-        return incoming.to_string();
+    let (incoming_query, fragment) = incoming_query_and_fragment
+        .split_once('#')
+        .map_or((incoming_query_and_fragment, None), |(query, fragment)| {
+            (query, Some(fragment))
+        });
+    let Some((_, previous_query_and_fragment)) = previous.split_once('?') else {
+        return restored;
     };
-    if scheme != previous_scheme {
-        return incoming.to_string();
+    let previous_query = previous_query_and_fragment
+        .split_once('#')
+        .map_or(previous_query_and_fragment, |(query, _)| query);
+
+    let mut previous_secrets: std::collections::HashMap<String, std::collections::VecDeque<String>> =
+        std::collections::HashMap::new();
+    for pair in previous_query.split('&') {
+        if let Some((key, value)) = pair.split_once('=') {
+            if is_sensitive_query_key(key) {
+                previous_secrets
+                    .entry(key.to_ascii_lowercase())
+                    .or_default()
+                    .push_back(value.to_string());
+            }
+        }
     }
-    let Some((previous_userinfo, _previous_host)) = previous_rest.split_once('@') else {
-        return incoming.to_string();
-    };
-    let Some((_, incoming_after_mask)) = incoming_rest.split_once(MASK) else {
-        return incoming.to_string();
-    };
-    format!("{scheme}://{previous_userinfo}@{incoming_after_mask}")
+
+    let query = incoming_query
+        .split('&')
+        .map(|pair| {
+            let Some((key, value)) = pair.split_once('=') else {
+                return pair.to_string();
+            };
+            if key.is_empty() || value != MASK || !is_sensitive_query_key(key) {
+                return pair.to_string();
+            }
+            previous_secrets
+                .get_mut(&key.to_ascii_lowercase())
+                .and_then(std::collections::VecDeque::pop_front)
+                .map(|secret| format!("{key}={secret}"))
+                .unwrap_or_else(|| pair.to_string())
+        })
+        .collect::<Vec<_>>()
+        .join("&");
+
+    let mut result = format!("{incoming_base}?{query}");
+    if let Some(fragment) = fragment {
+        result.push('#');
+        result.push_str(fragment);
+    }
+    result
+}
+
+fn is_sensitive_query_key(key: &str) -> bool {
+    matches!(
+        key.trim().to_ascii_lowercase().as_str(),
+        "user"
+            | "username"
+            | "password"
+            | "passwd"
+            | "pwd"
+            | "pass"
+            | "token"
+            | "access_token"
+            | "auth"
+            | "authorization"
+            | "api_key"
+            | "apikey"
+            | "secret"
+            | "credential"
+            | "credentials"
+    )
 }
 
 /// Probe an RTSP URL: resolve host, open the TCP port (default 554) and
@@ -401,6 +474,28 @@ mod tests {
                 "rtsp://viewer:secret@10.0.0.5/stream1"
             ),
             "rtsp://new:password@10.0.0.6/stream2"
+        );
+    }
+
+    #[test]
+    fn masked_query_credentials_are_restored_without_overwriting_other_parameters() {
+        assert_eq!(
+            restore_masked_credentials(
+                "rtsp://10.0.0.6/stream?username=••••••&password=••••••&channel=2",
+                "rtsp://10.0.0.5/stream?username=viewer&password=secret&channel=1"
+            ),
+            "rtsp://10.0.0.6/stream?username=viewer&password=secret&channel=2"
+        );
+    }
+
+    #[test]
+    fn query_credentials_can_be_changed_explicitly() {
+        assert_eq!(
+            restore_masked_credentials(
+                "rtsp://10.0.0.6/stream?username=new-user&password=new-secret",
+                "rtsp://10.0.0.5/stream?username=viewer&password=secret"
+            ),
+            "rtsp://10.0.0.6/stream?username=new-user&password=new-secret"
         );
     }
 
