@@ -195,6 +195,15 @@ fn constant_time_eq(expected: &[u8], supplied: &[u8]) -> bool {
     difference == 0
 }
 
+/// Explicit Bearer-token check retained for restart/update handlers and external clients.
+pub fn authorize(headers: &HeaderMap) -> Result<(), ApiError> {
+    if bearer_authorized(headers) {
+        Ok(())
+    } else {
+        Err(ApiError::Unauthorized)
+    }
+}
+
 fn bearer_authorized(headers: &HeaderMap) -> bool {
     let expected = restart_token().unwrap_or_default();
     if expected.trim().is_empty() {
