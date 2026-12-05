@@ -1023,6 +1023,69 @@
     try { await api("/api/settings", { method: "PUT", body: JSON.stringify(patch) }); $("settings-message").textContent = "Настройки сохранены."; toast("Настройки сохранены."); }
     catch (e) { $("settings-message").textContent = e.message; }
   });
+  $("backup-export-form").addEventListener("submit", async function (event) {
+    event.preventDefault();
+    var passphrase = $("backup-export-passphrase").value;
+    $("backup-message").textContent = "Создаю и шифрую резервную копию…";
+    try {
+      var response = await fetch("/api/backup/export", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ passphrase: passphrase })
+      });
+      if (!response.ok) {
+        var error = {};
+        try { error = await response.json(); } catch (_) {}
+        throw new Error(error.error || error.message || ("HTTP " + response.status));
+      }
+      var blob = await response.blob();
+      var objectUrl = URL.createObjectURL(blob);
+      var link = document.createElement("a");
+      link.href = objectUrl;
+      link.download = "wallvision-backup.wvb";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(function () { URL.revokeObjectURL(objectUrl); }, 1000);
+      $("backup-message").textContent = "Зашифрованная резервная копия скачана. Храните её и парольную фразу отдельно.";
+    } catch (error) {
+      $("backup-message").textContent = "Не удалось создать копию: " + (error.message || String(error));
+    } finally {
+      $("backup-export-passphrase").value = "";
+    }
+  });
+  $("backup-restore-form").addEventListener("submit", async function (event) {
+    event.preventDefault();
+    var file = $("backup-file").files[0];
+    var passphrase = $("backup-restore-passphrase").value;
+    if (!file) return;
+    if (file.size > 16 * 1024 * 1024) {
+      $("backup-message").textContent = "Файл резервной копии превышает 16 MiB.";
+      return;
+    }
+    if (!window.confirm("Восстановить конфигурацию из выбранной копии? Текущие настройки камер и панелей будут заменены. После этого потребуется перезагрузка.")) return;
+    $("backup-message").textContent = "Проверяю пароль и целостность архива…";
+    try {
+      var bytes = new Uint8Array(await file.arrayBuffer());
+      var binary = "";
+      for (var offset = 0; offset < bytes.length; offset += 0x8000) {
+        binary += String.fromCharCode.apply(null, bytes.subarray(offset, Math.min(offset + 0x8000, bytes.length)));
+      }
+      var result = await api("/api/backup/restore", {
+        method: "POST",
+        body: JSON.stringify({ passphrase: passphrase, backup_base64: btoa(binary) })
+      });
+      $("backup-message").textContent = result.restart_required
+        ? "Конфигурация восстановлена. Перезагрузите Raspberry Pi на вкладке «Состояние системы», чтобы применить её."
+        : "Конфигурация восстановлена.";
+      $("backup-file").value = "";
+    } catch (error) {
+      $("backup-message").textContent = "Восстановление не выполнено: " + (error.message || String(error));
+    } finally {
+      $("backup-restore-passphrase").value = "";
+    }
+  });
   $("discover-onvif").addEventListener("click", async function () {
     var button = $("discover-onvif");
     button.disabled = true;
