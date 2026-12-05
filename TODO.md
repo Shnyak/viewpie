@@ -14,9 +14,10 @@
 ## Текущий статус (сверено 2026-12-05T10:50:47Z)
 - Основной репозиторий: [Shnyak/wallvision](https://github.com/Shnyak/wallvision), ветка `feature/web-manager-matter`.
 - Основной PR: [#68](https://github.com/Shnyak/wallvision/pull/68), открыт, Draft, не слит.
-- HEAD PR #68: [76ef991b](https://github.com/Shnyak/wallvision/commit/76ef991b67feff19c1231e725056bf38110fd6e1).
+- Последний проверенный функциональный baseline: [76ef991b](https://github.com/Shnyak/wallvision/commit/76ef991b67feff19c1231e725056bf38110fd6e1). Текущий HEAD ветки всегда сверять в [PR #68](https://github.com/Shnyak/wallvision/pull/68); последняя синхронизация TODO — [e65b0072](https://github.com/Shnyak/wallvision/commit/e65b0072c5c708fda7ee1613b180a7849d4baf83).
 - CI для HEAD #68: [run 47510582992](https://github.com/Shnyak/wallvision/actions/runs/47510582992) — SUCCESS; тесты и все три package targets прошли.
-- Повторный CI для того же HEAD: [run 47510586905](https://github.com/Shnyak/wallvision/actions/runs/47510586905) — SUCCESS; test, Bookworm armhf, Bookworm arm64 и Trixie arm64 прошли.
+- Повторный CI для того же baseline: [run 47510586905](https://github.com/Shnyak/wallvision/actions/runs/47510586905) — SUCCESS; test, Bookworm armhf, Bookworm arm64 и Trixie arm64 прошли.
+- CI документационного sync commit e65b0072: [run 47511441137](https://github.com/Shnyak/wallvision/actions/runs/47511441137) — QUEUED на момент последней проверки; функциональный код не менялся.
 - Monitor: [PR #9](https://github.com/Shnyak/wallvision-monitor/pull/9), Draft, не слит; HEAD `29162cabae7c544be6028db41e100ac906f549f3`; [CI run 47500200080](https://github.com/Shnyak/wallvision-monitor/actions/runs/47500200080) — SUCCESS.
 - HDMI-CEC: [WallVision PR #63](https://github.com/Shnyak/wallvision/pull/63), Draft; HA integration [PR #48](https://github.com/Shnyak/wallvision-home-assistant-integration/pull/48), Draft. Оба не слиты и требуют аппаратной проверки.
 - Последний опубликованный WallVision release: [v0.3.6](https://github.com/Shnyak/wallvision/releases/tag/v0.3.6). v0.3.7 и Monitor release не опубликованы.
@@ -131,4 +132,4 @@
 
 2026-12-05T10:40:15Z — DONE — создан единый TODO.md с правилами статусов, приоритетами, сетевым/USB/NAT backlog, Matter, Web Manager, Monitor и журналом — [commit 7477bc9](https://github.com/Shnyak/wallvision/commit/7477bc9c56f6e525d66547c32a5e0d08e92874ee) — файл создан в рабочей ветке; содержимое проверено чтением через GitHub API. CI файла документации отдельно не запускался.
 
-2026-12-05T10:50:47Z — DONE — синхронизирован верхний статус TODO с фактическим HEAD/PR/CI; зафиксированы частичные реализации Web Manager, ONVIF, auth, NetworkManager, Matter и Monitor без ложного закрытия незавершённых задач — HEAD WallVision 76ef991b; Monitor PR #9 HEAD 29162cabae — проверены GitHub PR metadata, CI job conclusions и связанные Issues. Обновлённый файл записан отдельным commit; аппаратная проверка не проводилась.
+2026-12-05T10:50:47Z — DONE — синхронизирован верхний статус TODO с фактическим PR/CI; зафиксированы частичные реализации Web Manager, ONVIF, auth, NetworkManager, Matter и Monitor без ложного закрытия незавершённых задач — проверены GitHub PR metadata, CI job conclusions и связанные Issues. Документационный commit: [e65b0072](https://github.com/Shnyak/wallvision/commit/e65b0072c5c708fda7ee1613b180a7849d4baf83); CI для него запущен. Аппаратная проверка не проводилась.
