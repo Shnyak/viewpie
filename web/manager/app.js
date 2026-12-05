@@ -71,6 +71,13 @@
     $("status-grid").innerHTML = items.map(function (item) {
       return '<article class="stat"><span>' + escapeHtml(item[0]) + '</span><strong>' + escapeHtml(String(item[1] == null ? "—" : item[1])) + '</strong></article>';
     }).join("");
+    var decoderRows = Array.isArray(s.decoder_status) ? s.decoder_status : [];
+    $("decoder-status-rows").innerHTML = decoderRows.map(function (item) {
+      return "<tr><td>" + escapeHtml(item.camera || "—") + "</td><td>" + escapeHtml(item.decoder || "—") +
+        "</td><td>" + escapeHtml(item.mode || "—") + "</td><td>" + escapeHtml(item.state || "—") +
+        "</td><td>" + escapeHtml(item.fallback_reason || "—") + "</td></tr>";
+    }).join("");
+    $("decoder-status-empty").hidden = decoderRows.length > 0;
   };
   var loadUpdateStatus = async function () {
     try {
@@ -278,6 +285,8 @@
       slot.type = "text";
       slot.maxLength = 48;
       slot.required = true;
+      slot.pattern = "[A-Za-z0-9_-]+";
+      slot.title = "Используйте латинские буквы, цифры, дефис или подчёркивание";
       slot.value = String(viewport.slot || "");
       slot.placeholder = "ID слота";
       slot.setAttribute("aria-label", "Идентификатор слота " + (index + 1));

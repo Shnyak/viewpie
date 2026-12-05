@@ -40,6 +40,16 @@
       <section id="tab-overview" class="tab-page">
         <div class="section-heading"><div><h1>Состояние системы</h1><p class="muted">Текущее состояние WallVision</p></div><button id="refresh" class="secondary">Обновить</button></div>
         <div id="status-grid" class="stat-grid"></div>
+        <section class="panel decoder-diagnostics">
+          <h2>Состояние потоков и декодеров</h2>
+          <div class="table-wrap">
+            <table class="diagnostic-table">
+              <thead><tr><th>Камера</th><th>Декодер</th><th>Режим</th><th>Состояние</th><th>Причина fallback</th></tr></thead>
+              <tbody id="decoder-status-rows"></tbody>
+            </table>
+          </div>
+          <p id="decoder-status-empty" class="muted">Данные о декодерах ещё не получены.</p>
+        </section>
         <section class="panel system-tools">
           <div class="section-heading"><div><h2>Обновление и обслуживание</h2><p class="muted">Проверка официального выпуска, установка проверенного пакета и перезапуск системы</p></div></div>
           <div class="actions">

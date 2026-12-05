@@ -14,9 +14,9 @@
 ## Текущий статус (проверено 2026-12-05)
 - Основной репозиторий: [Shnyak/wallvision](https://github.com/Shnyak/wallvision), ветка `feature/web-manager-matter`.
 - Основной PR: [#68](https://github.com/Shnyak/wallvision/pull/68), открыт, Draft, не слит.
-- Текущий branch HEAD перед текущим веб-пакетом: `650c7f35c77a3c067987c505d2b3eea77f37c3e5`.
+- Текущий branch HEAD: `bc3ba1c7e12e77a86f8432545781ffbd495610b0`.
 - Staged implementation HEAD: `1b05d4a64467fa86906a1f9274f6dcb06381c9d6`, построен поверх спецификации `37f591dcb61a173ef983a1d14704ed8d976b6cd8`; commits ещё не опубликованы в ветку.
-- Последний CI для HEAD `650c7f35`: [run 47531301205](https://github.com/Shnyak/wallvision/actions/runs/47531301205) — FAILURE только на `cargo fmt --check`; Python helper, embedded JavaScript, Rust unit tests, native-pipeline tests и FFmpeg/DRM compile прошли; clippy пропущен после fmt failure, package matrix skipped.
+- CI для HEAD `bc3ba1c`: [run 47532578859](https://github.com/Shnyak/wallvision/actions/runs/47532578859) — in progress; на последней проверке setup/dependencies, helper validation и embedded JavaScript validation прошли; Rust tests/fmt/clippy ещё ожидались.
 - Спецификация сетевого менеджера подготовлена отдельным commit `37f591dcb61a173ef983a1d14704ed8d976b6cd8`; branch ref пока не перемещён.
 - Переименование clean-install identity `wallvision` и реализация сетевого блока подготовлены в staged batch; branch ref не перемещён, CI не запускался.
 - Monitor: [PR #9](https://github.com/Shnyak/wallvision-monitor/pull/9), Draft, не слит; HEAD `29162cabae7c544be6028db41e100ac906f549f3`; [CI run 47500200080](https://github.com/Shnyak/wallvision-monitor/actions/runs/47500200080) — SUCCESS.
@@ -158,3 +158,5 @@
 2026-12-05T14:47:21.565Z — IN PROGRESS — Web Manager: добавлены управление обновлением/перезагрузкой и получение снимка камеры; визуальный редактор слотов и камер готовится к CI. Browser/hardware acceptance не проводились.
 
 2026-12-05T14:48:01.167Z — IN PROGRESS — Web Manager: визуальное создание/удаление слотов и назначение камер реализовано поверх panel API; требуется embedded-JS validation и browser acceptance.
+
+2026-12-05T14:49:59.934Z — IN PROGRESS — Web Manager: добавлена таблица decoder_status по каждой камере и проверка формата ID слота; требуется embedded-JS validation и CI.

@@ -24,3 +24,9 @@ textarea:focus{outline:2px solid var(--accent);border-color:transparent}
 .viewport-feed input{width:auto;margin:0}
 details summary{cursor:pointer;color:var(--muted);padding:8px 0}
 details label{margin-top:8px}
+
+.decoder-diagnostics{margin-top:18px}.table-wrap{max-width:100%;overflow-x:auto}
+.diagnostic-table{width:100%;border-collapse:collapse;font-size:13px;text-align:left}
+.diagnostic-table th,.diagnostic-table td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+.diagnostic-table th{color:var(--muted);font-weight:600;white-space:nowrap}
+.diagnostic-table td{overflow-wrap:anywhere}
