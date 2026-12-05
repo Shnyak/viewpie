@@ -14,9 +14,9 @@
 ## Текущий статус (проверено 2026-12-05)
 - Основной репозиторий: [Shnyak/wallvision](https://github.com/Shnyak/wallvision), ветка `feature/web-manager-matter`.
 - Основной PR: [#68](https://github.com/Shnyak/wallvision/pull/68), открыт, Draft, не слит.
-- Текущий branch HEAD: `570ee5a44ce8582a40a5fa601c56985ed9eaf920` (проверено 2026-12-05).
+- Текущий branch HEAD: `39655ae6d114a870ffd2be1efde7bbc30420fe38` (проверено 2026-12-05; документационное обновление после code HEAD `570ee5a`).
 - Сетевой блок уже опубликован в рабочей ветке, но по согласованному порядку текущая работа остаётся на Web Manager; к следующему блоку не переключаться до завершения Web acceptance.
-- CI для code HEAD `570ee5a`: [push run 47563702555](https://github.com/Shnyak/wallvision/actions/runs/47563702555) и [PR run 47563707076](https://github.com/Shnyak/wallvision/actions/runs/47563707076) — SUCCESS. Installer helper, embedded JS, Rust tests (включая API integration), native-pipeline tests, FFmpeg/DRM renderer, `cargo fmt --check` и `cargo clippy --locked --all-targets` прошли; package build skipped согласно политике. Browser E2E и hardware acceptance не проводились.
+- CI для code HEAD `570ee5a`: [push run 47563702555](https://github.com/Shnyak/wallvision/actions/runs/47563702555) и [PR run 47563707076](https://github.com/Shnyak/wallvision/actions/runs/47563707076) — SUCCESS. Installer helper, embedded JS, Rust tests (включая API integration), native-pipeline tests, FFmpeg/DRM renderer, `cargo fmt --check` и `cargo clippy --locked --all-targets` прошли; package build skipped согласно политике. Для текущего документационного HEAD `39655ae` запущен [push CI 47564018741](https://github.com/Shnyak/wallvision/actions/runs/47564018741); package build по-прежнему не запрашивался. Browser E2E и hardware acceptance не проводились.
 - Спецификация сетевого менеджера находится в `docs/NETWORK_MANAGER.md`; её реализация опубликована в рабочей ветке.
 - Полное удаление legacy identity `viewpie` ещё не выполнено; чистая установка без миграции остаётся обязательным требованием отдельного следующего этапа.
 - Monitor: [PR #9](https://github.com/Shnyak/wallvision-monitor/pull/9), Draft, не слит; HEAD `29162cabae7c544be6028db41e100ac906f549f3`; [CI run 47500200080](https://github.com/Shnyak/wallvision-monitor/actions/runs/47500200080) — SUCCESS.
@@ -39,6 +39,7 @@
 ### CI и текущая ветка
 - [x] DONE — CI для HEAD `76ef991b67feff19c1231e725056bf38110fd6e1`: Rust tests, native pipeline, FFmpeg/DRM renderer, fmt, clippy и Debian package builds Bookworm armhf, Bookworm arm64, Trixie arm64 прошли в runs 47510582992 и 47510586905.
 - [x] DONE — последний подтверждённый CI run 47520483545 прошёл на branch HEAD до пакетного обновления.
+- [x] DONE — Web Manager security/API test batch на code HEAD `570ee5a44ce8582a40a5fa601c56985ed9eaf920`: push CI [47563702555](https://github.com/Shnyak/wallvision/actions/runs/47563702555) и PR CI [47563707076](https://github.com/Shnyak/wallvision/actions/runs/47563707076) SUCCESS; package build skipped. Документационный HEAD `39655ae` имеет отдельный push CI `47564018741` в процессе.
 - [ ] TODO — после завершения Web Manager одним крупным batch выполнить clean-install identity refactor и полный CI; package matrix должна остаться skipped.
 - [ ] TODO — запускать Debian package matrix вручную только после реализации всех запланированных модулей.
 
@@ -194,3 +195,5 @@
 
 
 2026-12-05T20:11:49Z — DONE — расширено сокрытие RTSP-секретов: помимо user-info маскируются credential-like query-параметры; при редактировании замаскированные значения восстанавливаются из сохранённого URL, добавлены unit tests для redaction/restore — commits `0fe9c7e`, `e7fa2cc`, `582b172`, `f697695`, `dab8f5a`, formatting commit `570ee5a`, PR #68 — проверки: PR CI [47563707076](https://github.com/Shnyak/wallvision/actions/runs/47563707076) SUCCESS и push CI [47563702555](https://github.com/Shnyak/wallvision/actions/runs/47563702555) SUCCESS; Rust tests, native pipeline, FFmpeg/DRM, fmt, Clippy прошли. Также добавлены HTTP integration assertions для same-origin/cross-origin backup access и camera-write master-session gate. Browser E2E и hardware reboot acceptance не проводились.
+
+2026-12-05T20:12:30Z — DONE — синхронизированы верхний статус TODO и PR #68 с фактическим code HEAD `570ee5a`, CI push/PR SUCCESS, результатами RTSP query-secret redaction и same-origin backup API tests; документационный commit `39655ae` — CI run `47564018741` запущен. Browser E2E, hardware camera/NVR и reboot acceptance остаются незавершёнными.
