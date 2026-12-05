@@ -213,7 +213,11 @@
     var root = $("panel-preview");
     root.textContent = "";
     var rows = parsePanelGrid();
-    if (!rows.length) { root.textContent = "Введите сетку"; return; }
+    if (!rows.length) {
+      root.textContent = "Введите сетку";
+      renderGridEditor();
+      return;
+    }
     var width = Math.max.apply(null, rows.map(function (row) { return row.length; }));
     rows.forEach(function (row) {
       var rowNode = document.createElement("div");
@@ -226,6 +230,7 @@
       }
       root.appendChild(rowNode);
     });
+    renderGridEditor();
   };
   var loadSettings = async function () {
     var s = await api("/api/settings");
