@@ -58,6 +58,8 @@
         <div class="section-heading"><div><h1>Поиск камер и NVR</h1><p class="muted">ONVIF WS-Discovery в локальной сети. Поиск выполняется только по запросу.</p></div><button id="discover-onvif">Найти ONVIF-устройства</button></div>
         <div class="panel form-grid">
           <label class="wide">Ограничить результаты подсетью (необязательно)<input id="discovery-subnet" placeholder="192.168.1.0/24"></label>
+          <label>Логин ONVIF (необязательно)<input id="discovery-username" autocomplete="off"></label>
+          <label>Пароль ONVIF (необязательно)<input id="discovery-password" type="password" autocomplete="new-password"></label>
           <p id="discovery-status" class="muted wide">Без фильтра будут показаны все ответы, полученные через multicast WS-Discovery на интерфейсе по умолчанию.</p>
         </div>
         <div id="discovery-list" class="list"></div>
