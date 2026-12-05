@@ -3,8 +3,9 @@
 //!
 //! This module deliberately contains no Matter protocol implementation. It is
 //! the narrow boundary between Matter cluster handlers and WallVision Core.
-//! The protocol/runtime layer is feature-gated separately and must call only
-//! these typed operations; it must never proxy arbitrary HTTP or shell input.
+//! The future protocol/runtime layer must be feature-gated separately and
+//! call only these typed operations; it must never proxy arbitrary HTTP or
+//! shell input.
 
 use thiserror::Error;
 
