@@ -120,11 +120,30 @@
       var active = data.active === panel.id;
       return '<article class="list-item"><div><strong>' + escapeHtml(panel.name) + '</strong><small>' +
         escapeHtml(panel.id) + " · камер: " + panel.camera_count + '</small></div><div class="actions">' +
+        '<button class="secondary panel-move" data-id="' + escapeAttr(panel.id) + '" data-direction="-1" aria-label="Переместить вверх">↑</button>' +
+        '<button class="secondary panel-move" data-id="' + escapeAttr(panel.id) + '" data-direction="1" aria-label="Переместить вниз">↓</button>' +
         (active ? '<span class="status-pill active-pill">Активна</span>' :
         '<button class="secondary activate-panel" data-id="' + escapeAttr(panel.id) + '">Показать</button>') +
         '<button class="secondary panel-edit" data-id="' + escapeAttr(panel.id) + '">Изменить</button>' +
         '<button class="danger panel-delete" data-id="' + escapeAttr(panel.id) + '">Удалить</button></div></article>';
     }).join("") || '<p class="muted">Панели ещё не созданы.</p>';
+    Array.prototype.forEach.call(document.querySelectorAll(".panel-move"), function (button) {
+      button.addEventListener("click", async function () {
+        var order = (data.panels || []).map(function (item) { return item.id; });
+        var index = order.indexOf(button.dataset.id);
+        var target = index + Number(button.dataset.direction);
+        if (index < 0 || target < 0 || target >= order.length) return;
+        var moved = order.splice(index, 1)[0];
+        order.splice(target, 0, moved);
+        button.disabled = true;
+        try {
+          await api("/api/panels/order", { method: "PUT", body: JSON.stringify({ order: order }) });
+          await loadPanels();
+          toast("Порядок панелей сохранён.");
+        } catch (error) { toast(error.message, true); }
+        finally { button.disabled = false; }
+      });
+    });
     Array.prototype.forEach.call(document.querySelectorAll(".activate-panel"), function (button) {
       button.addEventListener("click", async function () {
         try { await api("/api/panels/" + encodeURIComponent(button.dataset.id) + "/activate", { method: "POST" }); await loadPanels(); await loadStatus(); toast("Панель переключена."); }
