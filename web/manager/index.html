@@ -129,7 +129,17 @@
             <div class="actions wide"><button id="network-forwarding-submit" type="submit">Включить правило</button></div>
             <p id="network-forwarding-error" class="error wide"></p>
           </form>
-          <h3>Активные правила WallVision</h3>
+          <div id="network-forwarding-confirmation" class="notice" hidden>
+            <h3>Подтвердите новое правило</h3>
+            <p>Проверьте доступность камеры через новый входящий порт и подтвердите правило в течение 90 секунд. Без подтверждения оно будет удалено автоматически.</p>
+            <form id="network-forwarding-confirm-form" class="form-grid">
+              <label>Идентификатор правила<input id="nat-confirm-rule-id" required readonly></label>
+              <label>Одноразовый код<input id="nat-confirm-token" required autocomplete="off"></label>
+              <div class="actions wide"><button type="submit">Подтвердить правило</button></div>
+              <p id="network-forwarding-confirm-error" class="error wide"></p>
+            </form>
+          </div>
+          <h3>Правила WallVision</h3>
           <div id="network-forwarding-list" class="list"><p class="muted">Правил нет.</p></div>
         </section>
 

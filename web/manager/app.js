@@ -506,13 +506,34 @@
     };
     $("network-forwarding-submit").disabled = true;
     try {
-      await api("/api/network/forwarding", { method: "POST", body: JSON.stringify(payload) });
+      var created = await api("/api/network/forwarding", { method: "POST", body: JSON.stringify(payload) });
       $("network-forwarding-form").reset();
+      $("nat-confirm-rule-id").value = created.rule.id;
+      $("nat-confirm-token").value = created.confirmation_token;
+      $("network-forwarding-confirm-error").textContent = "";
+      $("network-forwarding-confirmation").hidden = false;
       await loadNetwork();
-      toast("Правило DNAT включено.");
+      toast("Правило создано временно. Проверьте доступность и подтвердите в течение 90 секунд.");
     } catch (error) {
       $("network-forwarding-error").textContent = error.message || String(error);
     } finally { $("network-forwarding-submit").disabled = false; }
+  };
+  var confirmNetworkForwarding = async function (event) {
+    event.preventDefault();
+    $("network-forwarding-confirm-error").textContent = "";
+    var ruleId = $("nat-confirm-rule-id").value.trim();
+    var token = $("nat-confirm-token").value.trim();
+    try {
+      await api("/api/network/forwarding/" + encodeURIComponent(ruleId) + "/confirm", {
+        method: "POST", body: JSON.stringify({ token: token })
+      });
+      $("nat-confirm-token").value = "";
+      $("network-forwarding-confirmation").hidden = true;
+      await loadNetwork();
+      toast("Правило DNAT подтверждено и сохранено.");
+    } catch (error) {
+      $("network-forwarding-confirm-error").textContent = error.message || String(error);
+    }
   };
   var deleteNetworkForwarding = async function (ruleId) {
     if (!window.confirm("Отключить выбранное правило переадресации?")) return;
@@ -628,6 +649,7 @@
   $("network-refresh").addEventListener("click", function () { loadNetwork().catch(function (e) { toast(e.message, true); }); });
   $("wifi-scan").addEventListener("click", scanWifi);
   $("network-forwarding-form").addEventListener("submit", addNetworkForwarding);
+  $("network-forwarding-confirm-form").addEventListener("submit", confirmNetworkForwarding);
   $("network-forwarding-list").addEventListener("click", function (event) {
     var button = event.target.closest("[data-forwarding-delete]");
     if (button) deleteNetworkForwarding(button.dataset.forwardingDelete);
