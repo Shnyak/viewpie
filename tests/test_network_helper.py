@@ -181,6 +181,41 @@ class NetworkBrokerTests(unittest.TestCase):
             with self.assertRaises(helper.BrokerError):
                 helper.validate_forwarding_request({**base, **patch_values})
 
+    def test_nft_rule_handle_matches_only_wallvision_comment(self):
+        comment = "wallvision:" + "a" * 32
+        output = 'iifname "eth0" tcp dport 8554 comment "' + comment + '" # handle 47'
+        with patch.object(helper, "run_exec", return_value=output):
+            self.assertEqual(helper.nft_rule_handle("prerouting", comment), "47")
+        with patch.object(helper, "run_exec", return_value='comment "other-service" # handle 12'):
+            self.assertIsNone(helper.nft_rule_handle("prerouting", comment))
+
+    def test_disabling_last_forwarding_rule_restores_owned_sysctl_change(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            sysctl = root / "ip_forward"
+            sysctl.write_text("1", encoding="ascii")
+            state_path = root / "forwarding.json"
+            rule_id = "c" * 32
+            rule = {
+                "id": rule_id, "ingress_interface": "eth0", "ingress_mac": "",
+                "egress_interface": "eth1", "egress_mac": "", "source_cidr": "192.168.1.0/24",
+                "protocol": "tcp", "external_port": 8554,
+                "destination_ip": "192.168.1.50", "destination_port": 554,
+            }
+            with patch.object(helper, "FORWARDING_STATE_PATH", state_path), \
+                 patch.object(helper, "IP_FORWARD_PATH", sysctl):
+                helper.atomic_json(state_path, {
+                    "ip_forward_original": "0", "ip_forward_changed": True, "rules": [rule]
+                })
+                comment = "wallvision:" + rule_id
+                listing = 'comment "' + comment + '" # handle 47'
+                with patch.object(helper, "run_exec", return_value=listing) as run:
+                    result = helper.delete_forwarding({"op": "delete_forwarding", "rule_id": rule_id})
+            self.assertTrue(result["deleted"])
+            self.assertEqual(sysctl.read_text(encoding="ascii"), "0\n")
+            self.assertFalse(state_path.exists())
+            self.assertFalse(any("flush" in call.args[0] for call in run.call_args_list))
+
     def test_active_saved_profile_cannot_be_deleted(self):
         with patch.object(helper, "owned_profile", return_value={"uuid": "11111111-2222-3333-4444-555555555555", "active": True}), patch.object(helper, "run_exec") as run:
             with self.assertRaises(helper.BrokerError):
