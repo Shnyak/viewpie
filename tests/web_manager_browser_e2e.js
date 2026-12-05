@@ -136,6 +136,7 @@ async function main() {
     await page.locator("#panel-name").fill("Browser Panel");
     await page.locator("#panel-layout").fill("slot_1");
     await page.locator("#panel-viewport-add").click();
+    await page.locator("#panel-form details summary").click();
     await page.locator("#panel-viewports").fill('[{"slot":"slot_1","feeds":["missing_camera"]}]');
     await page.locator("#panel-submit").click();
     await waitFor(
