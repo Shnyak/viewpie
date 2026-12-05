@@ -164,7 +164,10 @@
     $("rotation").value = s.rotation_interval;
     $("fullscreen-timeout").value = s.fullscreen_timeout;
     $("spacing").value = s.spacing;
+    $("hardware-decoder-limit").value = s.hardware_decoder_limit;
+    $("screen-boot-mode").value = s.screen_boot_mode || "restore";
     $("pause-off-screen").checked = !!s.pause_off_screen;
+    $("debug-overlay").checked = !!s.debug_overlay;
   };
   var escapeHtml = function (value) {
     return String(value).replace(/[&<>"']/g, function (ch) {
@@ -212,7 +215,10 @@
       rotation_interval: Number($("rotation").value),
       fullscreen_timeout: Number($("fullscreen-timeout").value),
       spacing: Number($("spacing").value),
-      pause_off_screen: $("pause-off-screen").checked
+      hardware_decoder_limit: Number($("hardware-decoder-limit").value),
+      screen_boot_mode: $("screen-boot-mode").value,
+      pause_off_screen: $("pause-off-screen").checked,
+      debug_overlay: $("debug-overlay").checked
     };
     try { await api("/api/settings", { method: "PUT", body: JSON.stringify(patch) }); $("settings-message").textContent = "Настройки сохранены."; toast("Настройки сохранены."); }
     catch (e) { $("settings-message").textContent = e.message; }
