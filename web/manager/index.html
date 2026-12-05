@@ -71,6 +71,15 @@
           <label>ID панели<input id="panel-id" required pattern="[A-Za-z0-9_-]+" maxlength="48"></label>
           <label>Название<input id="panel-name" required maxlength="80"></label>
           <label class="wide">Сетка (слоты через пробел, точка — пустая ячейка)<textarea id="panel-layout" rows="5" spellcheck="false" placeholder="yard yard gate pool&#10;yard yard street ."></textarea></label>
+          <div class="wide grid-editor-wrap">
+            <div class="grid-editor-heading"><strong>Визуальный редактор сетки</strong><span class="muted">Выберите слот для каждой ячейки</span></div>
+            <div class="actions">
+              <button type="button" id="panel-grid-add-row" class="secondary">Добавить строку</button>
+              <button type="button" id="panel-grid-add-column" class="secondary">Добавить столбец</button>
+            </div>
+            <div id="panel-grid-editor" class="panel-grid-editor"></div>
+            <p class="muted">Список слотов берётся из JSON ниже. Сначала добавьте slot и feeds, затем назначайте его ячейкам.</p>
+          </div>
           <label class="wide">Слоты и камеры (JSON)<textarea id="panel-viewports" rows="7" spellcheck="false" placeholder='[{"slot":"yard","feeds":["yard"]},{"slot":"gate","feeds":["gate"]}]'></textarea></label>
           <div class="wide"><div class="muted">Предпросмотр сетки</div><div id="panel-preview" class="panel-preview"></div></div>
           <div class="actions wide"><button id="panel-submit" type="submit">Сохранить панель</button><button type="button" id="panel-cancel" class="secondary">Отмена</button></div>
