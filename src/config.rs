@@ -43,6 +43,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
+use crate::secret_store;
+
 /// Errors produced while loading or validating configuration.
 #[derive(Debug, Error)]
 pub enum ConfigError {
@@ -370,13 +372,36 @@ impl Config {
         Ok(cfg)
     }
 
-    /// Load configuration from a file path.
+    /// Load configuration from a file path, decrypting the device-bound credential vault.
+    /// Legacy plaintext URLs are migrated atomically on the first successful load.
     pub fn load(path: &str) -> Result<Self, ConfigError> {
         let src = std::fs::read_to_string(path).map_err(|e| ConfigError::Io {
             path: path.to_string(),
             source: e,
         })?;
-        Self::from_yaml(&src)
+        let mut raw: Config = serde_yaml::from_str(&src)?;
+        let mut migrated = false;
+        if !raw.feeds.is_empty() {
+            let key = secret_store::load_or_create_key(path)
+                .map_err(|_| ConfigError::Validation("credential vault is unavailable".into()))?;
+            for feed in raw.feeds.values_mut() {
+                let (url, was_plaintext) = secret_store::decrypt_url(&feed.url, &key)
+                    .map_err(|_| ConfigError::Validation("credential vault authentication failed".into()))?;
+                feed.url = url;
+                migrated |= was_plaintext;
+                if let Some(fullscreen) = feed.fullscreen_url.as_mut() {
+                    let (url, was_plaintext) = secret_store::decrypt_url(fullscreen, &key)
+                        .map_err(|_| ConfigError::Validation("credential vault authentication failed".into()))?;
+                    *fullscreen = url;
+                    migrated |= was_plaintext;
+                }
+            }
+        }
+        let normalized = Self::from_yaml(&serde_yaml::to_string(&raw)?)?;
+        if migrated {
+            normalized.save_atomic(path)?;
+        }
+        Ok(normalized)
     }
 
     /// Persist this validated configuration without exposing a partially written YAML file.
@@ -385,7 +410,20 @@ impl Config {
     /// on the same filesystem. It is private because feed URLs may contain credentials.
     pub fn save_atomic(&self, path: &str) -> Result<(), ConfigError> {
         self.validate()?;
-        let yaml = serde_yaml::to_string(self)?;
+        let mut persisted = self.clone();
+        if !persisted.feeds.is_empty() {
+            let key = secret_store::load_or_create_key(path)
+                .map_err(|_| ConfigError::Validation("credential vault is unavailable".into()))?;
+            for feed in persisted.feeds.values_mut() {
+                feed.url = secret_store::encrypt_url(&feed.url, &key)
+                    .map_err(|_| ConfigError::Validation("credential vault encryption failed".into()))?;
+                if let Some(fullscreen) = feed.fullscreen_url.as_mut() {
+                    *fullscreen = secret_store::encrypt_url(fullscreen, &key)
+                        .map_err(|_| ConfigError::Validation("credential vault encryption failed".into()))?;
+                }
+            }
+        }
+        let yaml = serde_yaml::to_string(&persisted)?;
         let destination = Path::new(path);
         let parent = destination
             .parent()

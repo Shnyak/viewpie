@@ -1,0 +1,175 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Device-bound encrypted storage for RTSP URLs.
+//!
+//! The service can unlock this vault at boot without the Web Manager master password.
+//! The key is readable only by the wallvision service account; this protects config
+//! backups and accidental disclosure, not a fully compromised root account.
+
+use std::fs::{self, OpenOptions};
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
+
+use openssl::base64::{decode_block, encode_block};
+use openssl::rand::rand_bytes;
+use openssl::symm::{Cipher, Crypter, Mode};
+
+const PREFIX: &str = "wv1:";
+const AAD: &[u8] = b"wallvision-rtsp-credential-v1";
+const KEY_LEN: usize = 32;
+const NONCE_LEN: usize = 12;
+const TAG_LEN: usize = 16;
+
+fn key_path(config_path: &str) -> PathBuf {
+    let path = Path::new(config_path);
+    let parent = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    if parent == Path::new("/etc/wallvision") {
+        PathBuf::from("/var/lib/wallvision/credentials.key")
+    } else {
+        parent.join(".wallvision").join("credentials.key")
+    }
+}
+
+/// Load the existing machine key or create it once with restrictive permissions.
+pub(crate) fn load_or_create_key(config_path: &str) -> Result<[u8; KEY_LEN], std::io::Error> {
+    let path = key_path(config_path);
+    let dir = path.parent().expect("credential key always has a parent");
+    if fs::symlink_metadata(dir).is_ok_and(|m| m.file_type().is_symlink()) {
+        return Err(std::io::Error::new(std::io::ErrorKind::PermissionDenied, "unsafe key directory"));
+    }
+    fs::create_dir_all(dir)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(dir, fs::Permissions::from_mode(0o700))?;
+    }
+    if fs::symlink_metadata(&path).is_ok_and(|m| m.file_type().is_symlink()) {
+        return Err(std::io::Error::new(std::io::ErrorKind::PermissionDenied, "unsafe key file"));
+    }
+    match OpenOptions::new().read(true).open(&path) {
+        Ok(mut file) => {
+            let metadata = file.metadata()?;
+            if !metadata.is_file() {
+                return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "invalid key file"));
+            }
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                if metadata.permissions().mode() & 0o777 != 0o600 {
+                    return Err(std::io::Error::new(std::io::ErrorKind::PermissionDenied, "unsafe key permissions"));
+                }
+            }
+            let mut bytes = Vec::new();
+            file.read_to_end(&mut bytes)?;
+            if bytes.len() != KEY_LEN {
+                return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "invalid key length"));
+            }
+            let mut key = [0u8; KEY_LEN];
+            key.copy_from_slice(&bytes);
+            Ok(key)
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            let mut key = [0u8; KEY_LEN];
+            rand_bytes(&mut key).map_err(|_| std::io::Error::other("key generation failed"))?;
+            let mut options = OpenOptions::new();
+            options.write(true).create_new(true);
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::OpenOptionsExt;
+                options.mode(0o600);
+            }
+            let mut file = options.open(&path)?;
+            file.write_all(&key)?;
+            file.sync_all()?;
+            drop(file);
+            fs::File::open(dir)?.sync_all()?;
+            Ok(key)
+        }
+        Err(error) => Err(error),
+    }
+}
+
+pub(crate) fn encrypt_url(value: &str, key: &[u8; KEY_LEN]) -> Result<String, openssl::error::ErrorStack> {
+    if value.starts_with(PREFIX) {
+        return Ok(value.to_string());
+    }
+    let cipher = Cipher::aes_256_gcm();
+    let mut nonce = [0u8; NONCE_LEN];
+    rand_bytes(&mut nonce)?;
+    let mut crypter = Crypter::new(cipher, Mode::Encrypt, key, Some(&nonce))?;
+    crypter.aad_update(AAD)?;
+    let mut ciphertext = vec![0; value.len() + cipher.block_size()];
+    let mut count = crypter.update(value.as_bytes(), &mut ciphertext)?;
+    count += crypter.finalize(&mut ciphertext[count..])?;
+    ciphertext.truncate(count);
+    let mut tag = [0u8; TAG_LEN];
+    crypter.get_tag(&mut tag)?;
+    let mut envelope = Vec::with_capacity(NONCE_LEN + TAG_LEN + ciphertext.len());
+    envelope.extend_from_slice(&nonce);
+    envelope.extend_from_slice(&tag);
+    envelope.extend_from_slice(&ciphertext);
+    Ok(format!("{PREFIX}{}", encode_block(&envelope)))
+}
+
+pub(crate) fn decrypt_url(value: &str, key: &[u8; KEY_LEN]) -> Result<(String, bool), openssl::error::ErrorStack> {
+    let Some(encoded) = value.strip_prefix(PREFIX) else {
+        return Ok((value.to_string(), true));
+    };
+    let envelope = decode_block(encoded).map_err(|_| openssl::error::ErrorStack::get())?;
+    if envelope.len() < NONCE_LEN + TAG_LEN {
+        return Err(openssl::error::ErrorStack::get());
+    }
+    let nonce = &envelope[..NONCE_LEN];
+    let tag = &envelope[NONCE_LEN..NONCE_LEN + TAG_LEN];
+    let ciphertext = &envelope[NONCE_LEN + TAG_LEN..];
+    let cipher = Cipher::aes_256_gcm();
+    let mut crypter = Crypter::new(cipher, Mode::Decrypt, key, Some(nonce))?;
+    crypter.aad_update(AAD)?;
+    crypter.set_tag(tag)?;
+    let mut plaintext = vec![0; ciphertext.len() + cipher.block_size()];
+    let mut count = crypter.update(ciphertext, &mut plaintext)?;
+    count += crypter.finalize(&mut plaintext[count..])?;
+    plaintext.truncate(count);
+    let text = String::from_utf8(plaintext).map_err(|_| openssl::error::ErrorStack::get())?;
+    Ok((text, false))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn aes_gcm_round_trip_and_randomized_envelopes() {
+        let key = [7u8; KEY_LEN];
+        let first = encrypt_url("rtsp://operator:secret@camera/live", &key).unwrap();
+        let second = encrypt_url("rtsp://operator:secret@camera/live", &key).unwrap();
+        assert_ne!(first, second);
+        assert!(first.starts_with(PREFIX));
+        assert_eq!(decrypt_url(&first, &key).unwrap().0, "rtsp://operator:secret@camera/live");
+    }
+
+    #[test]
+    fn authentication_rejects_tampering_and_wrong_key() {
+        let key = [3u8; KEY_LEN];
+        let encrypted = encrypt_url("rtsp://u:p@host/live", &key).unwrap();
+        let mut bytes = decode_block(encrypted.trim_start_matches(PREFIX)).unwrap();
+        *bytes.last_mut().unwrap() ^= 1;
+        let tampered = format!("{PREFIX}{}", encode_block(&bytes));
+        assert!(decrypt_url(&tampered, &key).is_err());
+        assert!(decrypt_url(&encrypted, &[4u8; KEY_LEN]).is_err());
+    }
+
+    #[test]
+    fn key_file_is_created_with_private_mode() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = dir.path().join("wallvision.yaml");
+        let key = load_or_create_key(config.to_str().unwrap()).unwrap();
+        assert_eq!(key.len(), KEY_LEN);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let path = key_path(config.to_str().unwrap());
+            assert_eq!(fs::metadata(path).unwrap().permissions().mode() & 0o777, 0o600);
+            assert_eq!(fs::metadata(path.parent().unwrap()).unwrap().permissions().mode() & 0o777, 0o700);
+        }
+    }
+}

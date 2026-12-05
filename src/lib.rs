@@ -25,6 +25,7 @@ pub mod matter_bridge;
 pub mod native;
 pub mod native_controller;
 pub mod panel_manager;
+pub mod secret_store;
 pub mod wall;
 
 pub use config::{Config, DisplaySettings};
