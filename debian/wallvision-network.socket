@@ -1,0 +1,19 @@
+[Unit]
+Description=WallVision privileged NetworkManager broker
+After=NetworkManager.service
+Wants=NetworkManager.service
+
+[Service]
+Type=simple
+User=root
+Group=root
+ExecStart=/usr/bin/python3 /usr/lib/wallvision/network-helper.py
+Restart=no
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/wallvision /run/wallvision-network
+RuntimeDirectory=wallvision-network
+RuntimeDirectoryMode=0700
+RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_INET AF_INET6

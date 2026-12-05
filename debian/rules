@@ -48,6 +48,12 @@ override_dh_auto_install:
 		debian/wallvision/usr/lib/systemd/system/wallvision-update.service
 	install -D -m 0644 debian/wallvision-update.socket \
 		debian/wallvision/usr/lib/systemd/system/wallvision-update.socket
+	install -D -m 0755 debian/wallvision-network-helper.py \
+		debian/wallvision/usr/lib/wallvision/network-helper.py
+	install -D -m 0644 debian/wallvision-network.service \
+		debian/wallvision/usr/lib/systemd/system/wallvision-network.service
+	install -D -m 0644 debian/wallvision-network.socket \
+		debian/wallvision/usr/lib/systemd/system/wallvision-network.socket
 
 # The test suite needs no hardware, but it does need a display to do anything
 # useful, so it is run in CI rather than during a package build.
