@@ -112,6 +112,11 @@ impl MatterCoreAdapter {
 
     /// Control the physical display without changing the selected panel.
     pub async fn set_display_power(&self, on: bool) -> Result<(), BridgeError> {
+        self.state
+            .persist_screen_state(on)
+            .await
+            .map_err(|error| BridgeError::DisplayOperation(error.to_string()))?;
+
         if on {
             self.state
                 .manager
