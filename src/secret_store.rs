@@ -32,6 +32,10 @@ fn key_path(config_path: &str) -> PathBuf {
 /// Load the existing machine key or create it once with restrictive permissions.
 pub(crate) fn load_or_create_key(config_path: &str) -> Result<[u8; KEY_LEN], std::io::Error> {
     let path = key_path(config_path);
+    let config_parent = Path::new(config_path).parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    if !config_parent.is_dir() {
+        return Err(std::io::Error::new(std::io::ErrorKind::NotFound, "configuration directory does not exist"));
+    }
     let dir = path.parent().expect("credential key always has a parent");
     if fs::symlink_metadata(dir).is_ok_and(|m| m.file_type().is_symlink()) {
         return Err(std::io::Error::new(std::io::ErrorKind::PermissionDenied, "unsafe key directory"));
@@ -168,7 +172,7 @@ mod tests {
         {
             use std::os::unix::fs::PermissionsExt;
             let path = key_path(config.to_str().unwrap());
-            assert_eq!(fs::metadata(path).unwrap().permissions().mode() & 0o777, 0o600);
+            assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
             assert_eq!(fs::metadata(path.parent().unwrap()).unwrap().permissions().mode() & 0o777, 0o700);
         }
     }

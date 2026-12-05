@@ -828,6 +828,38 @@ panels:
     }
 
     #[test]
+    fn credential_vault_encrypts_yaml_and_round_trips_runtime_urls() {
+        let secret = "operator:top-secret";
+        let yaml = SAMPLE.replace("rtsp://10.0.0.5/yard_sub", &format!("rtsp://{secret}@10.0.0.5/yard_sub"));
+        let cfg = Config::from_yaml(&yaml).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("wallvision.yaml");
+        cfg.save_atomic(path.to_str().unwrap()).unwrap();
+
+        let stored = std::fs::read_to_string(&path).unwrap();
+        assert!(!stored.contains(secret));
+        assert!(stored.contains("wv1:"));
+        let loaded = Config::load(path.to_str().unwrap()).unwrap();
+        assert_eq!(loaded.feeds["yard"].url, format!("rtsp://{secret}@10.0.0.5/yard_sub"));
+    }
+
+    #[test]
+    fn legacy_plaintext_credentials_are_migrated_on_first_load() {
+        let secret = "legacy-user:legacy-password";
+        let yaml = SAMPLE.replace("rtsp://10.0.0.5/yard_sub", &format!("rtsp://{secret}@10.0.0.5/yard_sub"));
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("wallvision.yaml");
+        std::fs::write(&path, &yaml).unwrap();
+
+        let loaded = Config::load(path.to_str().unwrap()).unwrap();
+        assert_eq!(loaded.feeds["yard"].url, format!("rtsp://{secret}@10.0.0.5/yard_sub"));
+        let migrated = std::fs::read_to_string(&path).unwrap();
+        assert!(!migrated.contains(secret));
+        assert!(migrated.contains("wv1:"));
+        assert_eq!(Config::load(path.to_str().unwrap()).unwrap(), loaded);
+    }
+
+    #[test]
     fn atomic_save_rejects_invalid_config_without_replacing_existing_file() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("wallvision.yaml");

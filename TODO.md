@@ -14,9 +14,9 @@
 ## Текущий статус (проверено 2026-12-05)
 - Основной репозиторий: [Shnyak/wallvision](https://github.com/Shnyak/wallvision), ветка `feature/web-manager-matter`.
 - Основной PR: [#68](https://github.com/Shnyak/wallvision/pull/68), открыт, Draft, не слит.
-- Текущий branch HEAD перед этим пакетом: `8d400cf968ac993c569d85463535bfd3d635561b`.
+- Текущий branch HEAD: `2620e4fa9d47c48c13ab28952e9f3b30d1c6c837` (последняя проверка 2026-12-05).
 - Сетевой блок уже опубликован в рабочей ветке; незавершёнными остаются CI, security audit и hardware acceptance.
-- CI для HEAD `8d400cf`: [run 47532761058](https://github.com/Shnyak/wallvision/actions/runs/47532761058) и [run 47532756458](https://github.com/Shnyak/wallvision/actions/runs/47532756458) — in progress; helper и embedded JavaScript validation прошли, Rust tests выполнялись.
+- CI для текущего HEAD: [run 47540251948](https://github.com/Shnyak/wallvision/actions/runs/47540251948) — FAILURE на compile тестового target: borrow of moved PathBuf в src/secret_store.rs; installer helper и embedded JavaScript прошли. Исправление подготовлено к следующему batch; native tests/fmt/clippy/build пока не запускались.
 - Спецификация сетевого менеджера находится в `docs/NETWORK_MANAGER.md`; её реализация опубликована в рабочей ветке.
 - Полное удаление legacy identity `viewpie` ещё не выполнено; чистая установка без миграции остаётся обязательным требованием отдельного следующего этапа.
 - Monitor: [PR #9](https://github.com/Shnyak/wallvision-monitor/pull/9), Draft, не слит; HEAD `29162cabae7c544be6028db41e100ac906f549f3`; [CI run 47500200080](https://github.com/Shnyak/wallvision-monitor/actions/runs/47500200080) — SUCCESS.
@@ -45,14 +45,14 @@
 ### Web Manager
 Связанные задачи: [#70 ONVIF](https://github.com/Shnyak/wallvision/issues/70), [#72 редакторы](https://github.com/Shnyak/wallvision/issues/72), [#73 безопасность](https://github.com/Shnyak/wallvision/issues/73).
 - [x] DONE — базовый grid editor: назначение камер в ячейки, добавление строк/столбцов и сохранение через API присутствуют в PR #68.
-- [ ] IN PROGRESS — 16×16 square preview, квадратные ячейки редактора, управление слотами/камерами, копирование панелей и отображение имён панелей для каждой камеры; код подготовлен, ждёт CI.
+- [x] DONE — 16×16 square preview, квадратные ячейки редактора, исправление неполных строк и client-side валидация сетки/слотов; embedded JavaScript validation прошёл в CI run 47540251948. Browser E2E ещё не проводился.
 - [ ] TODO — завершить валидацию ссылок/слотов и end-to-end тесты; оставить JSON только как расширенный режим.
 - [ ] TODO — проверить ONVIF discovery, Digest auth, получение профилей и RTSP URI на реальных камерах разных производителей.
 - [ ] TODO — реализовать перечисление каналов NVR, включая нужные vendor-specific адаптеры; сейчас есть только ONVIF WS-Discovery, device info, Media Profiles и RTSP URI.
 - [ ] TODO — проверить ограничения WS-Security UsernameToken и нестандартной ONVIF-аутентификации.
 - [x] DONE — начальный password bootstrap/login, PBKDF2-HMAC-SHA256 verifier, 12h HttpOnly/SameSite session cookies, login rate limit и same-origin checks присутствуют в PR #68.
 - [ ] TODO — усилить до production: оценить KDF (Argon2id), CSRF/revocation/logout, recovery/reset, security audit и тесты.
-- [ ] TODO — перенести RTSP credentials из plaintext YAML в защищённое хранилище; миграция, backup, rollback, права и redaction.
+- [ ] IN PROGRESS — device-bound AES-256-GCM vault добавлен в commit 2620e4f: случайный ключ в /var/lib/wallvision, 0700/0600, автоматическая миграция plaintext URL при Config::load, шифрование при save_atomic, systemd доступ к каталогу. CI выявил compile error в key-permission test; исправление и миграционные тесты готовятся. Backup/restore, symlink/TOCTOU audit, browser E2E и reboot hardware test остаются.
 - [ ] TODO — завершить системную страницу: диагностика потоков/декодеров, логи без секретов, обновления и безопасный перезапуск; обзор расширен датой сборки и load average.
 - [ ] TODO — реализовать реальные формы подключения Home Assistant и Matter commissioning; текущий раздел интеграций содержит только статические карточки.
 - [ ] TODO — проверить мобильный и desktop интерфейс в браузерах.
@@ -162,3 +162,8 @@
 2026-12-05T14:49:59.934Z — IN PROGRESS — Web Manager: добавлена таблица decoder_status по каждой камере и проверка формата ID слота; требуется embedded-JS validation и CI.
 
 2026-12-05T14:52:40.915Z — IN PROGRESS — Web Manager: добавлены копирование панели и список панелей, использующих каждую камеру; требуется embedded-JS validation и CI.
+
+
+2026-12-05T16:06Z — DONE — rustfmt исправления для 29 hunk в 9 Rust-файлах записаны в ветку — commit 585927c2 — commit создан и branch ref обновлён; полная CI-проверка ожидалась в следующем batch.
+
+2026-12-05T16:06Z — IN PROGRESS — добавлен device-bound AES-256-GCM vault для RTSP URL, отдельный machine key, автоматическая plaintext migration при загрузке, systemd/postinst permissions — commit 2620e4fa — CI run 47540251948: helper и JavaScript passed; Rust tests failed на borrow-of-moved PathBuf в тесте прав ключа; исправление и migration tests готовятся. Никаких package builds не запускалось.
