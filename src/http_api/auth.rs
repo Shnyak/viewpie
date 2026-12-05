@@ -298,8 +298,14 @@ pub async fn login(
     let record = read_password_record()
         .map_err(ApiError::Internal)?
         .ok_or_else(|| ApiError::Unavailable("master password has not been configured".into()))?;
+    if record.version != 1 || !(PASSWORD_ITERATIONS..=2_000_000).contains(&record.iterations) {
+        return Err(ApiError::Internal("unsupported master-password record parameters".into()));
+    }
     let salt = hex_decode(&record.salt).map_err(ApiError::Internal)?;
     let expected = hex_decode(&record.hash).map_err(ApiError::Internal)?;
+    if salt.len() != 16 || expected.len() != 32 {
+        return Err(ApiError::Internal("invalid master-password record lengths".into()));
+    }
     let password = input.password;
     let iterations = record.iterations;
     let actual = tokio::task::spawn_blocking(move || {
