@@ -920,6 +920,7 @@ panels:
         let source_config = Config::from_yaml(&yaml).unwrap();
         source_config.save_atomic(source_path.to_str().unwrap()).unwrap();
 
+        let source_key = secret_store::load_or_create_key(source_path.to_str().unwrap()).unwrap();
         let backup = Config::create_encrypted_backup(
             source_path.to_str().unwrap(),
             "a-long-backup-passphrase",
@@ -936,6 +937,9 @@ panels:
         )
         .unwrap();
 
+        let destination_key =
+            secret_store::load_or_create_key(destination_path.to_str().unwrap()).unwrap();
+        assert_ne!(source_key, destination_key);
         let restored = Config::load(destination_path.to_str().unwrap()).unwrap();
         assert_eq!(
             restored.feeds["yard"].url,
