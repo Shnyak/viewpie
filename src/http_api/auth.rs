@@ -13,7 +13,10 @@ use std::{
 use axum::{
     body::Body,
     extract::Json,
-    http::{header::{AUTHORIZATION, COOKIE, HOST, ORIGIN, SET_COOKIE}, HeaderMap, Method, Request, StatusCode},
+    http::{
+        header::{AUTHORIZATION, COOKIE, HOST, ORIGIN, SET_COOKIE},
+        HeaderMap, Method, Request, StatusCode,
+    },
     middleware::Next,
     response::{IntoResponse, Response},
 };
@@ -103,13 +106,18 @@ fn hex_decode(value: &str) -> Result<Vec<u8>, String> {
     }
     (0..value.len())
         .step_by(2)
-        .map(|index| u8::from_str_radix(&value[index..index + 2], 16).map_err(|_| "invalid hex value".into()))
+        .map(|index| {
+            u8::from_str_radix(&value[index..index + 2], 16)
+                .map_err(|_| "invalid hex value".into())
+        })
         .collect()
 }
 
 fn write_password_record(record: &PasswordRecord) -> Result<(), String> {
     let path = auth_file();
-    let parent = path.parent().unwrap_or_else(|| std::path::Path::new("/etc/wallvision"));
+    let parent = path
+        .parent()
+        .unwrap_or_else(|| std::path::Path::new("/etc/wallvision"));
     fs::create_dir_all(parent).map_err(|error| format!("cannot create auth directory: {error}"))?;
     let temporary = parent.join(format!(".auth.{}.tmp", uuid::Uuid::new_v4()));
     let bytes = serde_json::to_vec(record).map_err(|error| error.to_string())?;
@@ -162,7 +170,8 @@ fn valid_session(headers: &HeaderMap) -> bool {
 }
 
 fn cookie_header(token: &str, headers: &HeaderMap) -> String {
-    let secure = headers.get(ORIGIN)
+    let secure = headers
+        .get(ORIGIN)
         .and_then(|value| value.to_str().ok())
         .is_some_and(|origin| origin.starts_with("https://"));
     format!(
@@ -191,7 +200,8 @@ fn bearer_authorized(headers: &HeaderMap) -> bool {
     if expected.trim().is_empty() {
         return false;
     }
-    let supplied = headers.get(AUTHORIZATION)
+    let supplied = headers
+        .get(AUTHORIZATION)
         .and_then(|value| value.to_str().ok())
         .and_then(|value| value.strip_prefix("Bearer "))
         .unwrap_or("");
@@ -205,13 +215,21 @@ fn origin_is_same_origin(headers: &HeaderMap) -> bool {
     let Some(host) = headers.get(HOST).and_then(|value| value.to_str().ok()) else {
         return false;
     };
-    origin.strip_prefix("http://").or_else(|| origin.strip_prefix("https://"))
+    origin
+        .strip_prefix("http://")
+        .or_else(|| origin.strip_prefix("https://"))
         .is_some_and(|origin_host| origin_host.eq_ignore_ascii_case(host))
 }
 
 fn public_manager_asset(method: &Method, path: &str) -> bool {
     method == Method::GET
-        && matches!(path, "/manager" | "/manager/" | "/manager/assets/app.js" | "/manager/assets/app.css")
+        && matches!(
+            path,
+            "/manager"
+                | "/manager/"
+                | "/manager/assets/app.js"
+                | "/manager/assets/app.css"
+        )
 }
 
 fn public_auth_route(method: &Method, path: &str) -> bool {
@@ -221,7 +239,9 @@ fn public_auth_route(method: &Method, path: &str) -> bool {
 }
 
 pub async fn auth_status() -> Json<AuthStatus> {
-    Json(AuthStatus { configured: matches!(read_password_record(), Ok(Some(_))) })
+    Json(AuthStatus {
+        configured: matches!(read_password_record(), Ok(Some(_))),
+    })
 }
 
 pub async fn setup_master_password(
@@ -229,7 +249,9 @@ pub async fn setup_master_password(
     Json(input): Json<PasswordRequest>,
 ) -> Result<Response, ApiError> {
     if input.password.len() < 12 || input.password.len() > 1024 {
-        return Err(ApiError::bad_request("master password must contain 12-1024 bytes"));
+        return Err(ApiError::bad_request(
+            "master password must contain 12-1024 bytes",
+        ));
     }
     let _guard = SETUP_LOCK.lock().await;
     if read_password_record().map_err(ApiError::Internal)?.is_some() {
@@ -248,7 +270,9 @@ pub async fn setup_master_password(
     write_password_record(&record).map_err(ApiError::Internal)?;
     let token = make_session();
     let mut response = (StatusCode::OK, Json(serde_json::json!({"ok": true}))).into_response();
-    response.headers_mut().insert(SET_COOKIE, cookie_header(&token, &headers).parse().unwrap());
+    response
+        .headers_mut()
+        .insert(SET_COOKIE, cookie_header(&token, &headers).parse().unwrap());
     Ok(response)
 }
 
@@ -263,7 +287,11 @@ pub async fn login(
         let mut attempts = LOGIN_ATTEMPTS.lock().expect("login rate-limit mutex poisoned");
         attempts.retain(|attempt| attempt.elapsed() < Duration::from_secs(60));
         if attempts.len() >= 10 {
-            return Ok((StatusCode::TOO_MANY_REQUESTS, Json(serde_json::json!({"error":"too many login attempts"}))).into_response());
+            return Ok((
+                StatusCode::TOO_MANY_REQUESTS,
+                Json(serde_json::json!({"error":"too many login attempts"})),
+            )
+                .into_response());
         }
         attempts.push(Instant::now());
     }
@@ -274,10 +302,12 @@ pub async fn login(
     let expected = hex_decode(&record.hash).map_err(ApiError::Internal)?;
     let password = input.password;
     let iterations = record.iterations;
-    let actual = tokio::task::spawn_blocking(move || derive_password_hash(&password, &salt, iterations))
-        .await
-        .map_err(|error| ApiError::Internal(error.to_string()))?
-        .map_err(ApiError::Internal)?;
+    let actual = tokio::task::spawn_blocking(move || {
+        derive_password_hash(&password, &salt, iterations)
+    })
+    .await
+    .map_err(|error| ApiError::Internal(error.to_string()))?
+    .map_err(ApiError::Internal)?;
     if !constant_time_eq(&expected, &actual) {
         return Err(ApiError::Unauthorized);
     }
