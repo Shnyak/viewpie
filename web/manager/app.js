@@ -140,7 +140,7 @@
           $("panel-id").readOnly = true;
           $("panel-name").value = panel.name || "";
           $("panel-layout").value = panel.layout || "";
-          $("panel-viewports").value = JSON.stringify(panel.viewports || [], null, 2);
+          $("panel-viewports").value = JSON.stringify(panel.viewports || [], null, 2);\n          renderGridEditor();
           $("panel-submit").textContent = "Сохранить изменения";
           $("panel-form").hidden = false;
           $("panel-error").textContent = "";
@@ -160,10 +160,59 @@
       });
     });
   };
+  var parsePanelGrid = function () {
+    return $("panel-layout").value.split(/\\r?\\n/).map(function (line) {
+      return line.trim().split(/\\s+/).filter(Boolean);
+    }).filter(function (row) { return row.length; });
+  };
+  var panelSlotNames = function () {
+    try {
+      var items = JSON.parse($("panel-viewports").value || "[]");
+      return Array.isArray(items) ? items.map(function (item) { return String(item.slot || ""); }).filter(Boolean) : [];
+    } catch (_) { return []; }
+  };
+  var renderGridEditor = function () {
+    var root = $("panel-grid-editor");
+    if (!root) return;
+    root.textContent = "";
+    var rows = parsePanelGrid();
+    if (!rows.length) { root.textContent = "Введите сетку, затем назначьте слоты."; return; }
+    var width = Math.max.apply(null, rows.map(function (row) { return row.length; }));
+    if (width > 16 || rows.length > 16) { root.textContent = "Размер сетки не должен превышать 16 × 16."; return; }
+    var slots = panelSlotNames();
+    rows.forEach(function (row, rowIndex) {
+      var rowNode = document.createElement("div");
+      rowNode.className = "grid-editor-row";
+      for (var colIndex = 0; colIndex < width; colIndex += 1) {
+        var select = document.createElement("select");
+        select.className = "grid-editor-cell";
+        select.setAttribute("aria-label", "Строка " + (rowIndex + 1) + ", столбец " + (colIndex + 1));
+        var options = [".", ...slots];
+        options.forEach(function (slot) {
+          var option = document.createElement("option");
+          option.value = slot;
+          option.textContent = slot === "." ? "Пусто" : slot;
+          select.appendChild(option);
+        });
+        select.value = row[colIndex] && options.indexOf(row[colIndex]) >= 0 ? row[colIndex] : ".";
+        select.addEventListener("change", function () {
+          var current = parsePanelGrid();
+          current[rowIndex][colIndex] = select.value;
+          $("panel-layout").value = current.map(function (line) {
+            while (line.length < width) line.push(".");
+            return line.join(" ");
+          }).join("\\n");
+          renderPanelPreview();
+        });
+        rowNode.appendChild(select);
+      }
+      root.appendChild(rowNode);
+    });
+  };
   var renderPanelPreview = function () {
     var root = $("panel-preview");
     root.textContent = "";
-    var rows = $("panel-layout").value.split(/\\r?\\n/).map(function (line) { return line.trim().split(/\\s+/).filter(Boolean); }).filter(function (row) { return row.length; });
+    var rows = parsePanelGrid();
     if (!rows.length) { root.textContent = "Введите сетку"; return; }
     var width = Math.max.apply(null, rows.map(function (row) { return row.length; }));
     rows.forEach(function (row) {
@@ -332,7 +381,7 @@
     editingPanel = null; $("panel-form").reset(); $("panel-id").readOnly = false;
     $("panel-submit").textContent = "Сохранить панель"; $("panel-form").hidden = true;
   });
-  $("panel-layout").addEventListener("input", renderPanelPreview);
+  $("panel-layout").addEventListener("input", renderPanelPreview);\n  $("panel-viewports").addEventListener("input", renderGridEditor);\n  $("panel-grid-add-row").addEventListener("click", function () {\n    var rows = parsePanelGrid(); var width = rows.length ? Math.max.apply(null, rows.map(function (row) { return row.length; })) : 1;\n    if (rows.length >= 16) return; rows.push(Array(width).fill("."));\n    $("panel-layout").value = rows.map(function (row) { return row.join(" "); }).join("\\n"); renderPanelPreview();\n  });\n  $("panel-grid-add-column").addEventListener("click", function () {\n    var rows = parsePanelGrid(); if (!rows.length) rows = [["."]];\n    if (Math.max.apply(null, rows.map(function (row) { return row.length; })) >= 16) return;\n    rows.forEach(function (row) { while (row.length < Math.max.apply(null, rows.map(function (item) { return item.length; }))) row.push("."); row.push("."); });\n    $("panel-layout").value = rows.map(function (row) { return row.join(" "); }).join("\\n"); renderPanelPreview();\n  });
   $("panel-form").addEventListener("submit", async function (event) {
     event.preventDefault();
     $("panel-error").textContent = "";
