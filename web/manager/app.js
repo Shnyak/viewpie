@@ -352,9 +352,93 @@
           escapeHtml(device.scopes || "Описание устройства не предоставлено") + '</small><small>' +
           device.xaddrs.map(escapeHtml).join("<br>") + '</small><div class="device-info muted"></div></div>' +
           '<div class="actions"><span class="status-pill">Обнаружено</span>' +
-          (xaddr ? '<button class="secondary device-info-button" data-xaddr="' + escapeAttr(xaddr) + '">Определить модель</button>' : '') +
+          (xaddr ? '<button class="secondary device-info-button" data-xaddr="' + escapeAttr(xaddr) + '">Определить модель</button>' +
+            '<button class="secondary device-profiles-button" data-xaddr="' + escapeAttr(xaddr) + '">Профили и RTSP</button>' : '') +
+          '<div class="device-profiles"></div>' +
           '</div></article>';
       }).join("") || '<p class="muted">Устройства не ответили. Проверьте multicast, VLAN и межсетевой экран.</p>';
+      Array.prototype.forEach.call(document.querySelectorAll(".device-profiles-button"), function (profilesButton) {
+        profilesButton.addEventListener("click", async function () {
+          var card = profilesButton.closest(".list-item");
+          var output = card.querySelector(".device-profiles");
+          profilesButton.disabled = true;
+          output.textContent = "Получаю Media Profiles…";
+          var username = $("discovery-username").value.trim();
+          var password = $("discovery-password").value;
+          try {
+            var result = await api("/api/discovery/onvif/profiles", {
+              method: "POST",
+              body: JSON.stringify({
+                xaddr: profilesButton.dataset.xaddr,
+                username: username || null,
+                password: password || null
+              })
+            });
+            output.textContent = "";
+            var select = document.createElement("select");
+            select.className = "device-profile-select";
+            result.profiles.forEach(function (profile) {
+              var option = document.createElement("option");
+              option.value = profile.token;
+              option.textContent = (profile.name || "Профиль") + " (" + profile.token + ")";
+              select.appendChild(option);
+            });
+            var getUri = document.createElement("button");
+            getUri.type = "button";
+            getUri.className = "secondary";
+            getUri.textContent = "Получить RTSP";
+            var uriOutput = document.createElement("input");
+            uriOutput.type = "text";
+            uriOutput.readOnly = true;
+            uriOutput.className = "device-uri";
+            uriOutput.placeholder = "RTSP URI появится здесь";
+            var useUri = document.createElement("button");
+            useUri.type = "button";
+            useUri.className = "secondary";
+            useUri.textContent = "Добавить в форму камеры";
+            useUri.disabled = true;
+            getUri.addEventListener("click", async function () {
+              getUri.disabled = true;
+              try {
+                var stream = await api("/api/discovery/onvif/stream-uri", {
+                  method: "POST",
+                  body: JSON.stringify({
+                    xaddr: profilesButton.dataset.xaddr,
+                    profile_token: select.value,
+                    username: username || null,
+                    password: password || null
+                  })
+                });
+                uriOutput.value = stream.uri;
+                useUri.disabled = false;
+              } catch (error) {
+                toast(error.message || String(error), true);
+              } finally { getUri.disabled = false; }
+            });
+            useUri.addEventListener("click", function () {
+              var host = result.host.replace(/[^0-9A-Za-z]+/g, "_");
+              $("camera-name").value = "camera_" + host;
+              $("camera-name").readOnly = false;
+              $("camera-url").value = uriOutput.value;
+              $("camera-fullscreen").value = "";
+              $("camera-submit").textContent = "Сохранить камеру";
+              $("camera-form").hidden = false;
+              document.querySelector('[data-tab="cameras"]').click();
+              $("camera-form").scrollIntoView({ behavior: "smooth", block: "start" });
+              toast("RTSP URI перенесён в форму. Проверьте имя и сохраните камеру.");
+            });
+            output.appendChild(select);
+            output.appendChild(getUri);
+            output.appendChild(uriOutput);
+            output.appendChild(useUri);
+          } catch (error) {
+            output.textContent = error.message || String(error);
+          } finally {
+            $("discovery-password").value = "";
+            profilesButton.disabled = false;
+          }
+        });
+      });
       Array.prototype.forEach.call(document.querySelectorAll(".device-info-button"), function (infoButton) {
         infoButton.addEventListener("click", async function () {
           var card = infoButton.closest(".list-item");
