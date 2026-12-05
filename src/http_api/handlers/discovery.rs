@@ -242,8 +242,8 @@ pub async fn get_device_info(
 }
 
 fn validate_onvif_xaddr(value: &str) -> Result<(reqwest::Url, Ipv4Addr), ApiError> {
-    let url = reqwest::Url::parse(value)
-        .map_err(|_| ApiError::bad_request("invalid ONVIF XAddr"))?;
+    let url =
+        reqwest::Url::parse(value).map_err(|_| ApiError::bad_request("invalid ONVIF XAddr"))?;
     if !matches!(url.scheme(), "http" | "https")
         || url.username() != ""
         || url.password().is_some()
@@ -266,7 +266,6 @@ fn validate_onvif_xaddr(value: &str) -> Result<(reqwest::Url, Ipv4Addr), ApiErro
     }
     Ok((url, address))
 }
-
 
 #[derive(Debug, Deserialize)]
 pub struct ProfilesRequest {
@@ -380,9 +379,7 @@ pub async fn get_stream_uri(
     .await?;
     let uri = extract_local_element(&xml, "Uri")
         .map(|value| xml_unescape(&value))
-        .ok_or_else(|| {
-            ApiError::Unavailable("ONVIF device did not return a stream URI".into())
-        })?;
+        .ok_or_else(|| ApiError::Unavailable("ONVIF device did not return a stream URI".into()))?;
     let stream_url = reqwest::Url::parse(&uri)
         .map_err(|_| ApiError::Unavailable("ONVIF returned an invalid stream URI".into()))?;
     let expected_host = address.to_string();
@@ -401,9 +398,7 @@ pub async fn get_stream_uri(
 }
 
 fn validate_credentials(username: Option<&str>, password: Option<&str>) -> Result<(), ApiError> {
-    if username.is_some_and(str::is_empty)
-        || (username.is_none() && password.is_some())
-    {
+    if username.is_some_and(str::is_empty) || (username.is_none() && password.is_some()) {
         return Err(ApiError::bad_request(
             "provide a non-empty username when supplying ONVIF credentials",
         ));
@@ -450,8 +445,13 @@ async fn onvif_soap_post(
             response.status()
         )));
     }
-    if response.content_length().is_some_and(|length| length > 65_536) {
-        return Err(ApiError::Unavailable("ONVIF response exceeds 64 KiB".into()));
+    if response
+        .content_length()
+        .is_some_and(|length| length > 65_536)
+    {
+        return Err(ApiError::Unavailable(
+            "ONVIF response exceeds 64 KiB".into(),
+        ));
     }
     let mut bytes = Vec::new();
     while let Some(chunk) = response
@@ -460,7 +460,9 @@ async fn onvif_soap_post(
         .map_err(|_| ApiError::Unavailable("could not read ONVIF response".into()))?
     {
         if bytes.len() + chunk.len() > 65_536 {
-            return Err(ApiError::Unavailable("ONVIF response exceeds 64 KiB".into()));
+            return Err(ApiError::Unavailable(
+                "ONVIF response exceeds 64 KiB".into(),
+            ));
         }
         bytes.extend_from_slice(&chunk);
     }
@@ -524,10 +526,16 @@ fn extract_profiles(xml: &str) -> Vec<OnvifProfile> {
     let mut offset = 0;
     while let Some(relative) = xml[offset..].find("<") {
         let start = offset + relative;
-        let Some(end_relative) = xml[start..].find('>') else { break };
+        let Some(end_relative) = xml[start..].find('>') else {
+            break;
+        };
         let end = start + end_relative;
         let tag = &xml[start..=end];
-        let local = tag.trim_start_matches('<').split_whitespace().next().unwrap_or("");
+        let local = tag
+            .trim_start_matches('<')
+            .split_whitespace()
+            .next()
+            .unwrap_or("");
         if local.rsplit(':').next() != Some("Profiles") || tag.starts_with("</") {
             offset = end + 1;
             continue;
@@ -548,7 +556,9 @@ fn extract_profiles(xml: &str) -> Vec<OnvifProfile> {
             name,
         });
         offset = end + 1 + close + closing.len();
-        if offset >= xml.len() { break; }
+        if offset >= xml.len() {
+            break;
+        }
     }
     profiles
 }
@@ -557,7 +567,9 @@ fn xml_attribute(tag: &str, name: &str) -> Option<String> {
     let needle = format!("{name}=");
     let start = tag.find(&needle)? + needle.len();
     let quote = tag.as_bytes().get(start).copied()?;
-    if quote != b'"' && quote != b'\'' { return None; }
+    if quote != b'"' && quote != b'\'' {
+        return None;
+    }
     let value_start = start + 1;
     let value_end = tag[value_start..].find(char::from(quote))? + value_start;
     Some(tag[value_start..value_end].to_string())
