@@ -56,10 +56,12 @@
   var loadStatus = async function () {
     var s = await api("/api/status");
     var items = [
-      ["Версия", s.software_version], ["Активная панель", s.active_panel_name || s.active_panel],
+      ["Версия", s.software_version], ["Сборка", s.software_build_date || "—"],
+      ["Активная панель", s.active_panel_name || s.active_panel],
       ["Камеры", (s.cameras || []).length], ["Активные потоки", s.active_streams],
       ["Панелей", s.panels_count], ["Экран", s.screen_off ? "Выключен" : "Включён"],
       ["CPU", s.cpu_load_percent == null ? "—" : Math.round(s.cpu_load_percent) + "%"],
+      ["Load average", s.load_average_1m == null ? "—" : Number(s.load_average_1m).toFixed(2)],
       ["Температура", s.cpu_temp_c == null ? "—" : s.cpu_temp_c.toFixed(1) + " °C"],
       ["Время работы", s.uptime]
     ];
@@ -200,9 +202,9 @@
     var width = Math.max.apply(null, rows.map(function (row) { return row.length; }));
     if (width > 16 || rows.length > 16) { root.textContent = "Размер сетки не должен превышать 16 × 16."; return; }
     var slots = panelSlotNames();
+    root.style.gridTemplateColumns = "repeat(" + width + ", minmax(44px, 1fr))";
+    root.style.gridTemplateRows = "repeat(" + rows.length + ", 44px)";
     rows.forEach(function (row, rowIndex) {
-      var rowNode = document.createElement("div");
-      rowNode.className = "grid-editor-row";
       for (var colIndex = 0; colIndex < width; colIndex += 1) {
         var select = document.createElement("select");
         select.className = "grid-editor-cell";
@@ -211,10 +213,11 @@
         options.forEach(function (slot) {
           var option = document.createElement("option");
           option.value = slot;
-          option.textContent = slot === "." ? "Пусто" : slot;
+          option.textContent = slot === "." ? "·" : slot;
           select.appendChild(option);
         });
         select.value = row[colIndex] && options.indexOf(row[colIndex]) >= 0 ? row[colIndex] : ".";
+        select.title = "Строка " + (rowIndex + 1) + ", столбец " + (colIndex + 1);
         select.addEventListener("change", function () {
           var current = parsePanelGrid();
           current[rowIndex][colIndex] = select.value;
@@ -224,9 +227,8 @@
           }).join("\n");
           renderPanelPreview();
         });
-        rowNode.appendChild(select);
+        root.appendChild(select);
       }
-      root.appendChild(rowNode);
     });
   };
   var renderPanelPreview = function () {
@@ -235,20 +237,27 @@
     var rows = parsePanelGrid();
     if (!rows.length) {
       root.textContent = "Введите сетку";
+      root.style.removeProperty("grid-template-columns");
+      root.style.removeProperty("aspect-ratio");
       renderGridEditor();
       return;
     }
     var width = Math.max.apply(null, rows.map(function (row) { return row.length; }));
+    if (width > 16 || rows.length > 16) {
+      root.textContent = "Размер сетки не должен превышать 16 × 16.";
+      renderGridEditor();
+      return;
+    }
+    root.style.gridTemplateColumns = "repeat(" + width + ", minmax(0, 1fr))";
+    root.style.aspectRatio = width + " / " + rows.length;
     rows.forEach(function (row) {
-      var rowNode = document.createElement("div");
-      rowNode.className = "preview-row";
-      for (var i = 0; i < width; i += 1) {
+      for (var colIndex = 0; colIndex < width; colIndex += 1) {
         var cell = document.createElement("div");
-        cell.className = "preview-cell" + (!row[i] || row[i] === "." ? " empty-cell" : "");
-        cell.textContent = row[i] || "—";
-        rowNode.appendChild(cell);
+        cell.className = "preview-cell" + (!row[colIndex] || row[colIndex] === "." ? " empty-cell" : "");
+        cell.textContent = row[colIndex] || "—";
+        cell.title = row[colIndex] && row[colIndex] !== "." ? row[colIndex] : "Пустая ячейка";
+        root.appendChild(cell);
       }
-      root.appendChild(rowNode);
     });
     renderGridEditor();
   };
@@ -919,6 +928,22 @@
     var width = Math.max.apply(null, rows.map(function (row) { return row.length; }));
     if (width >= 16) return;
     rows.forEach(function (row) { while (row.length < width) row.push("."); row.push("."); });
+    $("panel-layout").value = rows.map(function (row) { return row.join(" "); }).join("\n");
+    renderPanelPreview();
+  });
+  $("panel-grid-remove-row").addEventListener("click", function () {
+    var rows = parsePanelGrid();
+    if (rows.length <= 1) return;
+    rows.pop();
+    $("panel-layout").value = rows.map(function (row) { return row.join(" "); }).join("\n");
+    renderPanelPreview();
+  });
+  $("panel-grid-remove-column").addEventListener("click", function () {
+    var rows = parsePanelGrid();
+    if (!rows.length) return;
+    var width = Math.max.apply(null, rows.map(function (row) { return row.length; }));
+    if (width <= 1) return;
+    rows.forEach(function (row) { while (row.length < width) row.push("."); row.pop(); });
     $("panel-layout").value = rows.map(function (row) { return row.join(" "); }).join("\n");
     renderPanelPreview();
   });

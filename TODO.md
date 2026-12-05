@@ -14,9 +14,9 @@
 ## Текущий статус (проверено 2026-12-05)
 - Основной репозиторий: [Shnyak/wallvision](https://github.com/Shnyak/wallvision), ветка `feature/web-manager-matter`.
 - Основной PR: [#68](https://github.com/Shnyak/wallvision/pull/68), открыт, Draft, не слит.
-- Текущий branch HEAD: `b23df6725d856090d92dbcaa78735d8667cdc98f` (ветка пока не обновлялась).
+- Текущий branch HEAD перед текущим веб-пакетом: `650c7f35c77a3c067987c505d2b3eea77f37c3e5`.
 - Staged implementation HEAD: `1b05d4a64467fa86906a1f9274f6dcb06381c9d6`, построен поверх спецификации `37f591dcb61a173ef983a1d14704ed8d976b6cd8`; commits ещё не опубликованы в ветку.
-- CI последнего подтверждённого состояния: [run 47520483545](https://github.com/Shnyak/wallvision/actions/runs/47520483545) — SUCCESS (Rust tests, native pipeline, FFmpeg/DRM renderer, fmt, clippy; Bookworm armhf/arm64 и Trixie arm64 package jobs).
+- Последний CI для HEAD `650c7f35`: [run 47531301205](https://github.com/Shnyak/wallvision/actions/runs/47531301205) — FAILURE только на `cargo fmt --check`; Python helper, embedded JavaScript, Rust unit tests, native-pipeline tests и FFmpeg/DRM compile прошли; clippy пропущен после fmt failure, package matrix skipped.
 - Спецификация сетевого менеджера подготовлена отдельным commit `37f591dcb61a173ef983a1d14704ed8d976b6cd8`; branch ref пока не перемещён.
 - Переименование clean-install identity `wallvision` и реализация сетевого блока подготовлены в staged batch; branch ref не перемещён, CI не запускался.
 - Monitor: [PR #9](https://github.com/Shnyak/wallvision-monitor/pull/9), Draft, не слит; HEAD `29162cabae7c544be6028db41e100ac906f549f3`; [CI run 47500200080](https://github.com/Shnyak/wallvision-monitor/actions/runs/47500200080) — SUCCESS.
@@ -44,14 +44,17 @@
 
 ### Web Manager
 Связанные задачи: [#70 ONVIF](https://github.com/Shnyak/wallvision/issues/70), [#72 редакторы](https://github.com/Shnyak/wallvision/issues/72), [#73 безопасность](https://github.com/Shnyak/wallvision/issues/73).
-- [x] DONE — базовый grid editor: назначение камер в ячейки, добавление строк/столбцов и сохранение через API присутствуют в PR #68.- [ ] TODO — довести редактор до полного acceptance: reorder, полная валидация ссылок/слотов, квадратный 16×16 preview, touch/keyboard UX и end-to-end тесты.
+- [x] DONE — базовый grid editor: назначение камер в ячейки, добавление строк/столбцов и сохранение через API присутствуют в PR #68.
+- [ ] IN PROGRESS — 16×16 square preview, квадратные ячейки визуального редактора, добавление/удаление строк и столбцов; код подготовлен, ждёт CI.
+- [ ] TODO — сделать управление слотами/камерами визуальным, без ручного редактирования JSON; завершить валидацию и end-to-end тесты.
 - [ ] TODO — проверить ONVIF discovery, Digest auth, получение профилей и RTSP URI на реальных камерах разных производителей.
-- [ ] TODO — реализовать перечисление каналов NVR, включая нужные vendor-specific адаптеры.
+- [ ] TODO — реализовать перечисление каналов NVR, включая нужные vendor-specific адаптеры; сейчас есть только ONVIF WS-Discovery, device info, Media Profiles и RTSP URI.
 - [ ] TODO — проверить ограничения WS-Security UsernameToken и нестандартной ONVIF-аутентификации.
 - [x] DONE — начальный password bootstrap/login, PBKDF2-HMAC-SHA256 verifier, 12h HttpOnly/SameSite session cookies, login rate limit и same-origin checks присутствуют в PR #68.
 - [ ] TODO — усилить до production: оценить KDF (Argon2id), CSRF/revocation/logout, recovery/reset, security audit и тесты.
 - [ ] TODO — перенести RTSP credentials из plaintext YAML в защищённое хранилище; миграция, backup, rollback, права и redaction.
-- [ ] TODO — завершить системную страницу: диагностика, версии, логи без секретов, обновления и безопасный перезапуск.
+- [ ] TODO — завершить системную страницу: диагностика потоков/декодеров, логи без секретов, обновления и безопасный перезапуск; обзор расширен датой сборки и load average.
+- [ ] TODO — реализовать реальные формы подключения Home Assistant и Matter commissioning; текущий раздел интеграций содержит только статические карточки.
 - [ ] TODO — проверить мобильный и desktop интерфейс в браузерах.
 
 ### Clean-install identity — только WallVision
@@ -149,3 +152,5 @@
 - Debian armhf/arm64 package builds are gated behind manual workflow_dispatch input build_packages=true.
 - Do not enable that input or create a release tag until all planned WallVision features/modules are implemented and the final test matrix is green.
 - No Dockerfiles, compose configuration or container build scripts remain in the repository.
+
+2026-12-05T14:44:32.823Z — IN PROGRESS — Web Manager: квадратный 16×16 preview, квадратные ячейки визуального редактора, удаление строк/столбцов и расширенные системные метрики; требуется embedded-JS check и полный CI после завершения веб-пакета.
