@@ -3,11 +3,7 @@
 //! Only private/link-local IPv4 targets are accepted. Credentials are sent
 //! only after an HTTP Basic/Digest challenge and are never returned or logged.
 
-use std::{
-    collections::BTreeMap,
-    net::Ipv4Addr,
-    time::Duration,
-};
+use std::{collections::BTreeMap, net::Ipv4Addr, time::Duration};
 
 use axum::extract::Json;
 use reqwest::{Client, Response, StatusCode, Url};
@@ -75,7 +71,9 @@ pub async fn discover_nvr_channels(
         .map_err(|_| ApiError::Unavailable("NVR discovery is already running".into()))?;
     let address = validate_host(&request.host)?;
     if request.http_port == 0 || request.rtsp_port == 0 {
-        return Err(ApiError::bad_request("HTTP and RTSP ports must be between 1 and 65535"));
+        return Err(ApiError::bad_request(
+            "HTTP and RTSP ports must be between 1 and 65535",
+        ));
     }
     validate_credentials(request.username.as_deref(), request.password.as_deref())?;
 
@@ -96,24 +94,28 @@ pub async fn discover_nvr_channels(
         .map_err(|_| ApiError::Unavailable("cannot create NVR HTTP client".into()))?;
 
     let result = match vendor.as_str() {
-        "hikvision" => discover_hikvision(
-            &client,
-            &base,
-            address,
-            request.rtsp_port,
-            request.username.as_deref(),
-            request.password.as_deref(),
-        )
-        .await?,
-        "dahua" => discover_dahua(
-            &client,
-            &base,
-            address,
-            request.rtsp_port,
-            request.username.as_deref(),
-            request.password.as_deref(),
-        )
-        .await?,
+        "hikvision" => {
+            discover_hikvision(
+                &client,
+                &base,
+                address,
+                request.rtsp_port,
+                request.username.as_deref(),
+                request.password.as_deref(),
+            )
+            .await?
+        }
+        "dahua" => {
+            discover_dahua(
+                &client,
+                &base,
+                address,
+                request.rtsp_port,
+                request.username.as_deref(),
+                request.password.as_deref(),
+            )
+            .await?
+        }
         _ => {
             if let Some(result) = discover_hikvision(
                 &client,
@@ -169,14 +171,7 @@ async fn discover_hikvision(
     username: Option<&str>,
     password: Option<&str>,
 ) -> Result<Option<(String, Option<String>, Vec<NvrChannel>)>, ApiError> {
-    let Some(info) = get_text(
-        client,
-        base,
-        "/ISAPI/System/deviceInfo",
-        username,
-        password,
-    )
-    .await?
+    let Some(info) = get_text(client, base, "/ISAPI/System/deviceInfo", username, password).await?
     else {
         return Ok(None);
     };
@@ -298,12 +293,8 @@ async fn discover_dahua(
                 .get(&(channel - 1))
                 .cloned()
                 .unwrap_or_else(|| format!("Channel {channel}")),
-            main_stream_path: format!(
-                "/cam/realmonitor?channel={channel}&subtype=0"
-            ),
-            sub_stream_path: format!(
-                "/cam/realmonitor?channel={channel}&subtype=1"
-            ),
+            main_stream_path: format!("/cam/realmonitor?channel={channel}&subtype=0"),
+            sub_stream_path: format!("/cam/realmonitor?channel={channel}&subtype=1"),
             online: None,
             source_ip: None,
         })
@@ -378,7 +369,9 @@ async fn read_bounded_text(mut response: Response) -> Result<String, ApiError> {
 
 fn validate_host(value: &str) -> Result<Ipv4Addr, ApiError> {
     if value.len() > 15 {
-        return Err(ApiError::bad_request("NVR host must be a private IPv4 address"));
+        return Err(ApiError::bad_request(
+            "NVR host must be a private IPv4 address",
+        ));
     }
     let address = value
         .parse::<Ipv4Addr>()
@@ -439,19 +432,26 @@ fn parse_hikvision_channels(
         else {
             continue;
         };
-        channels.entry(channel).or_default().online = local_element(block, "online")
-            .map(|value| value.eq_ignore_ascii_case("true"));
+        channels.entry(channel).or_default().online =
+            local_element(block, "online").map(|value| value.eq_ignore_ascii_case("true"));
     }
 
     for block in extract_blocks(streams_xml, "StreamingChannel") {
-        let Some(stream_id) = local_element(block, "id").and_then(|value| value.parse::<u32>().ok())
+        let Some(stream_id) =
+            local_element(block, "id").and_then(|value| value.parse::<u32>().ok())
         else {
             continue;
         };
         let channel = local_element(block, "dynVideoInputChannelID")
             .or_else(|| local_element(block, "videoInputChannelID"))
             .and_then(|value| value.parse::<u32>().ok())
-            .unwrap_or_else(|| if stream_id >= 100 { stream_id / 100 } else { stream_id });
+            .unwrap_or_else(|| {
+                if stream_id >= 100 {
+                    stream_id / 100
+                } else {
+                    stream_id
+                }
+            });
         if channel == 0 || channel > MAX_CHANNELS {
             continue;
         }
@@ -459,8 +459,8 @@ fn parse_hikvision_channels(
         let path = format!("/Streaming/Channels/{stream_id}");
         let entry = channels.entry(channel).or_default();
         if entry.name.is_none() {
-            entry.name = local_element(block, "channelName")
-                .filter(|value| !value.trim().is_empty());
+            entry.name =
+                local_element(block, "channelName").filter(|value| !value.trim().is_empty());
         }
         match stream_type {
             1 => entry.main_path = Some(path),
@@ -472,23 +472,21 @@ fn parse_hikvision_channels(
 
     channels
         .into_iter()
-        .map(|(channel, mut entry)| {
-            NvrChannel {
-                channel,
-                name: entry
-                    .name
-                    .take()
-                    .filter(|value| !value.trim().is_empty())
-                    .unwrap_or_else(|| format!("Channel {channel}")),
-                main_stream_path: entry
-                    .main_path
-                    .unwrap_or_else(|| format!("/Streaming/Channels/{}01", channel)),
-                sub_stream_path: entry
-                    .sub_path
-                    .unwrap_or_else(|| format!("/Streaming/Channels/{}02", channel)),
-                online: entry.online,
-                source_ip: entry.source_ip,
-            }
+.map(|(channel, mut entry)| NvrChannel {
+            channel,
+            name: entry
+                .name
+                .take()
+                .filter(|value| !value.trim().is_empty())
+                .unwrap_or_else(|| format!("Channel {channel}")),
+            main_stream_path: entry
+                .main_path
+                .unwrap_or_else(|| format!("/Streaming/Channels/{}01", channel)),
+            sub_stream_path: entry
+                .sub_path
+                .unwrap_or_else(|| format!("/Streaming/Channels/{}02", channel)),
+            online: entry.online,
+            source_ip: entry.source_ip,
         })
         .collect()
 }
@@ -547,7 +545,9 @@ fn extract_blocks<'a>(xml: &'a str, local_name: &str) -> Vec<&'a str> {
             continue;
         }
         let qualified_name = tag[1..]
-            .split(|character: char| character.is_whitespace() || character == '/' || character == '>')
+            .split(|character: char| {
+                character.is_whitespace() || character == '/' || character == '>'
+            })
             .next()
             .unwrap_or("");
         let local = qualified_name.rsplit(':').next().unwrap_or(qualified_name);
@@ -596,7 +596,10 @@ mod tests {
 
     #[test]
     fn validates_private_nvr_targets() {
-        assert_eq!(validate_host("192.168.1.50").unwrap().to_string(), "192.168.1.50");
+        assert_eq!(
+            validate_host("192.168.1.50").unwrap().to_string(),
+            "192.168.1.50"
+        );
         assert!(validate_host("8.8.8.8").is_err());
         assert!(validate_host("127.0.0.1").is_err());
         assert!(validate_host("nvr.local").is_err());
