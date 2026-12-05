@@ -775,7 +775,6 @@ def add_forwarding(request):
         raise BrokerError("selected egress adapter is not the active route to the destination")
 
     state = read_forwarding_state()
-    had_rules = bool(state["rules"])
     for existing in state["rules"]:
         if (
             existing["ingress_interface"] == config["ingress_interface"]
@@ -788,8 +787,6 @@ def add_forwarding(request):
     if not state["rules"]:
         original = current_ip_forward()
         changed = original == "0"
-    if changed:
-        set_ip_forward("1")
     rule_id = uuid.uuid4().hex
     token = secrets.token_urlsafe(32)
     rule = {
@@ -804,6 +801,8 @@ def add_forwarding(request):
     forward_added = False
     try:
         atomic_json(FORWARDING_STATE_PATH, state)
+        if changed:
+            set_ip_forward("1")
         start_forwarding_timer(rule_id)
         ensure_nft_chains()
         add_nft_prerouting_rule(rule)
@@ -943,12 +942,25 @@ def restore_forwarding():
     return {"restored": restored, "rolled_back": rolled_back}
 
 
-def remove_all_network_state():
+def rollback_pending_network_transactions():
     STATE_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
+    rolled_back = 0
     for path in list(STATE_DIR.glob("*.json")):
         transaction_id = path.stem
         if TXN_RE.fullmatch(transaction_id):
             rollback_transaction(transaction_id)
+            rolled_back += 1
+    return rolled_back
+
+
+def restore_network_state():
+    rolled_back = rollback_pending_network_transactions()
+    forwarding = restore_forwarding()
+    return {"transactions_rolled_back": rolled_back, **forwarding}
+
+
+def remove_all_network_state():
+    rollback_pending_network_transactions()
     return remove_all_forwarding()
 
 
@@ -1015,8 +1027,8 @@ def main():
     if sys.argv[1:] and len(sys.argv) == 3 and sys.argv[1] == "--rollback":
         rollback_transaction(sys.argv[2])
         return 0
-    if sys.argv[1:] == ["--restore-forwarding"]:
-        restore_forwarding()
+    if sys.argv[1:] == ["--restore-network-state"]:
+        restore_network_state()
         return 0
     if sys.argv[1:] == ["--remove-network-state"]:
         remove_all_network_state()
