@@ -87,4 +87,3 @@ pub async fn restore_backup(
         serde_json::json!({"ok": true, "restart_required": true}),
     ))
 }
-
