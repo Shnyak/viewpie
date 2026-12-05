@@ -30,10 +30,18 @@ pub struct DecoderHandle {
     inner: Arc<DecoderInner>,
 }
 
-#[derive(Debug)]
 struct DecoderInner {
     url: String,
     stopped: Mutex<bool>,
+}
+
+impl std::fmt::Debug for DecoderInner {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("DecoderInner")
+            .field("url", &"[REDACTED]")
+            .finish_non_exhaustive()
+    }
 }
 
 impl DecoderHandle {
@@ -394,6 +402,15 @@ mod tests {
             fullscreen_url: Some(format!("rtsp://cam/{url_sfx}_main")),
             decoder: crate::config::DecoderPreference::Auto,
         }
+    }
+
+    #[tokio::test]
+    async fn decoder_debug_redacts_rtsp_credentials() {
+        let handle = start_decoder("front", "rtsp://operator:secret@camera/live").await;
+        let debug = format!("{handle:?}");
+        assert!(!debug.contains("operator"));
+        assert!(!debug.contains("secret"));
+        assert!(debug.contains("[REDACTED]"));
     }
 
     #[tokio::test]
