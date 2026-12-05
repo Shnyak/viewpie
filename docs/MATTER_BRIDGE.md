@@ -68,3 +68,16 @@ No dependency is approved for the production build until the feature-gated ARM64
 - Custom Matter clusters for features already representable by standard clusters.
 - Changes to a live RegMon device without explicit approval.
 - Docker-based builds.
+
+
+## Current implementation status
+
+The first Core-side implementation is `src/matter_bridge.rs`. It provides a typed adapter for:
+- listing configured panels as endpoint descriptors;
+- reading active-panel and display-power state;
+- selecting a panel through `PanelManager`;
+- controlling display power through the existing pause/resume path.
+
+This adapter is intentionally not a Matter protocol server. It has no Matter dependency, commissioning, fabric store, mDNS advertiser or cluster handlers yet. Panel endpoint IDs are currently derived from sorted panel IDs and are therefore not production-stable across configuration changes. Before commissioning is enabled, persistent endpoint assignments and fabric storage must be implemented.
+
+The adapter is a narrow Core boundary: future Matter cluster handlers should call these typed methods only. They must not call arbitrary REST endpoints or shell commands.
