@@ -165,16 +165,13 @@ def get_installed_package_version(name):
     ).strip()
 
 def installed_package_name():
-    """Prefer WallVision, while recognizing installations not yet migrated."""
-    for name in ("wallvision", "viewpie"):
-        if is_package_installed(name):
-            return name
-    return None
+    """Return the sole supported package identity."""
+    return "wallvision" if is_package_installed("wallvision") else None
 
 
 def release_package_assets(release, version, architecture, codename="bookworm"):
     """Prefer a distro-matched package; only Bookworm may use legacy asset names."""
-    prefixes = ("wallvision_" + version + "-", "viewpie_" + version + "-")
+    prefixes = ("wallvision_" + version + "-",)
     assets = release.get("assets", [])
     suffix = "_" + codename + "_" + architecture + ".deb"
     matched = [
@@ -198,9 +195,9 @@ def release_package_assets(release, version, architecture, codename="bookworm"):
 
 
 def package_install_command(package, ffmpeg_version):
-    """Upgrade Viewpie while pinning FFmpeg to its currently installed build."""
+    """Upgrade WallVision while pinning FFmpeg to its currently installed build."""
     if ffmpeg_version == "not installed":
-        raise RuntimeError("FFmpeg must be installed before updating Viewpie")
+        raise RuntimeError("FFmpeg must be installed before updating WallVision")
     return [
         "apt-get", "install", "-y", "--no-install-recommends",
         "-o", "Dpkg::Options::=--force-confdef",
@@ -252,7 +249,7 @@ def install_latest_release(preserve_log=False):
 
         _write_status(
             status="running", phase="starting", message="Запуск установщика",
-            worker_unit=(os.environ.get("WALLVISION_UPDATE_UNIT") or os.environ.get("VIEWPIE_UPDATE_UNIT")),
+            worker_unit=os.environ.get("WALLVISION_UPDATE_UNIT"),
             started_at=__import__("datetime").datetime.now(
                 __import__("datetime").timezone.utc
             ).isoformat(),
@@ -279,7 +276,7 @@ def install_latest_release(preserve_log=False):
         event("prepare", f"Выбран релиз {version}, ОС {codename}, архитектура {arch}")
         installed_package = installed_package_name()
         if installed_package is None:
-            raise RuntimeError("Neither the legacy Viewpie nor WallVision package is installed")
+            raise RuntimeError("WallVision package is not installed")
         event("prepare", "$ dpkg-query -W -f=${Version} " + installed_package)
         current_package_version = get_installed_package_version(installed_package)
         installed_release_version = current_package_version.rsplit("-", 1)[0]
@@ -338,7 +335,7 @@ def install_latest_release(preserve_log=False):
             package_name = read_deb_field(package, "Package")
             package_version = read_deb_field(package, "Version")
             package_arch = read_deb_field(package, "Architecture")
-            expected_package_name = "wallvision" if str(asset.get("name", "")).startswith("wallvision_") else "viewpie"
+            expected_package_name = "wallvision"
             if (
                 package_name != expected_package_name
                 or package_version.rsplit("-", 1)[0] != version
@@ -435,7 +432,7 @@ def main():
             log("Previous updater state is stale; its systemd worker is not active")
 
         # Run the actual dpkg transaction in a transient systemd unit. Debian's
-        # package hooks may restart Viewpie and the socket listener, but must
+        # package hooks may restart WallVision and the socket listener, but must
         # not kill the worker that is performing the upgrade.
         unit = "wallvision-update-worker-" + uuid.uuid4().hex
         STATE_DIR.mkdir(mode=0o755, parents=True, exist_ok=True)
@@ -450,7 +447,6 @@ def main():
                     "--collect",
                     "--unit=" + unit,
                     "--setenv=WALLVISION_UPDATE_UNIT=" + unit,
-                    "--setenv=VIEWPIE_UPDATE_UNIT=" + unit,
                     "/usr/bin/python3",
                     __file__,
                     "--apply",

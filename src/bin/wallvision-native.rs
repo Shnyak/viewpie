@@ -38,7 +38,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .unwrap_or_else(|| wallvision::DEFAULT_CONFIG_PATH.to_string());
     let cfg = Config::load(&path)?;
     let panel_id = std::env::var("WALLVISION_PANEL")
-        .or_else(|_| std::env::var("VIEWPIE_PANEL"))
+        
         .unwrap_or_else(|_| cfg.initial_panel());
     if !cfg.panels.contains_key(&panel_id) {
         return Err(format!("panel {panel_id:?} does not exist").into());
@@ -64,7 +64,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         })
         .collect::<Result<HashMap<_, _>, Box<dyn std::error::Error>>>()?;
     let active_fullscreen = std::env::var("WALLVISION_FULLSCREEN")
-        .or_else(|_| std::env::var("VIEWPIE_FULLSCREEN"))
+        
         .ok();
 
     let native_cfg = NativeConfig {
