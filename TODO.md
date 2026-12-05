@@ -15,7 +15,7 @@
 - Основной репозиторий: [Shnyak/wallvision](https://github.com/Shnyak/wallvision), ветка `feature/web-manager-matter`.
 - Основной PR: [#68](https://github.com/Shnyak/wallvision/pull/68), открыт, Draft, не слит.
 - Текущий branch HEAD: `b23df6725d856090d92dbcaa78735d8667cdc98f` (ветка пока не обновлялась).
-- Staged batch HEAD: `e7682ce02477af6e8a1be47847f0942d660a12c3`, построен поверх спецификации `37f591dcb61a173ef983a1d14704ed8d976b6cd8`; commits ещё не опубликованы в ветку.
+- Staged implementation HEAD: `1b05d4a64467fa86906a1f9274f6dcb06381c9d6`, построен поверх спецификации `37f591dcb61a173ef983a1d14704ed8d976b6cd8`; commits ещё не опубликованы в ветку.
 - CI последнего подтверждённого состояния: [run 47520483545](https://github.com/Shnyak/wallvision/actions/runs/47520483545) — SUCCESS (Rust tests, native pipeline, FFmpeg/DRM renderer, fmt, clippy; Bookworm armhf/arm64 и Trixie arm64 package jobs).
 - Спецификация сетевого менеджера подготовлена отдельным commit `37f591dcb61a173ef983a1d14704ed8d976b6cd8`; branch ref пока не перемещён.
 - Переименование clean-install identity `wallvision` и реализация сетевого блока подготовлены в staged batch; branch ref не перемещён, CI не запускался.
@@ -39,7 +39,8 @@
 ### CI и текущая ветка
 - [x] DONE — CI для HEAD `76ef991b67feff19c1231e725056bf38110fd6e1`: Rust tests, native pipeline, FFmpeg/DRM renderer, fmt, clippy и Debian package builds Bookworm armhf, Bookworm arm64, Trixie arm64 прошли в runs 47510582992 и 47510586905.
 - [x] DONE — последний подтверждённый CI run 47520483545 прошёл на branch HEAD до пакетного обновления.
-- [ ] TODO — повторить полный CI после объединённого пакета clean-install identity и сетевого блока.
+- [ ] TODO — после одного обновления branch ref запустить тестовый CI для staged clean-install identity и сетевого блока; package matrix должна остаться skipped.
+- [ ] TODO — запускать Debian package matrix вручную только после реализации всех запланированных модулей.
 
 ### Web Manager
 Связанные задачи: [#70 ONVIF](https://github.com/Shnyak/wallvision/issues/70), [#72 редакторы](https://github.com/Shnyak/wallvision/issues/72), [#73 безопасность](https://github.com/Shnyak/wallvision/issues/73).
@@ -47,7 +48,8 @@
 - [ ] TODO — проверить ONVIF discovery, Digest auth, получение профилей и RTSP URI на реальных камерах разных производителей.
 - [ ] TODO — реализовать перечисление каналов NVR, включая нужные vendor-specific адаптеры.
 - [ ] TODO — проверить ограничения WS-Security UsernameToken и нестандартной ONVIF-аутентификации.
-- [x] DONE — начальный password bootstrap/login, PBKDF2-HMAC-SHA256 verifier, 12h HttpOnly/SameSite session cookies, login rate limit и same-origin checks присутствуют в PR #68.- [ ] TODO — усилить до production: оценить KDF (Argon2id), CSRF/revocation/logout, recovery/reset, security audit и тесты.
+- [x] DONE — начальный password bootstrap/login, PBKDF2-HMAC-SHA256 verifier, 12h HttpOnly/SameSite session cookies, login rate limit и same-origin checks присутствуют в PR #68.
+- [ ] TODO — усилить до production: оценить KDF (Argon2id), CSRF/revocation/logout, recovery/reset, security audit и тесты.
 - [ ] TODO — перенести RTSP credentials из plaintext YAML в защищённое хранилище; миграция, backup, rollback, права и redaction.
 - [ ] TODO — завершить системную страницу: диагностика, версии, логи без секретов, обновления и безопасный перезапуск.
 - [ ] TODO — проверить мобильный и desktop интерфейс в браузерах.
@@ -64,13 +66,14 @@
 - [ ] IN PROGRESS — добавлены DHCP/static IPv4/IPv6, DNS, gateway, default-route metrics и статические маршруты; inventory показывает IPv4/IPv6 route table per interface.
 - [ ] IN PROGRESS — ONVIF WS-Discovery привязан к выбранному адаптеру; его подсеть определяется автоматически, дополнительные CIDR проверяются и объединяются с фильтром ответов. Это фильтрация multicast discovery results, не unicast port scan.
 - [ ] IN PROGRESS — root-owned Network Broker реализован в staged batch: strict bounded JSON, operation/field allowlist, SO_PEERCRED с точной проверкой UID `wallvision`, без shell, с mode-0600 NetworkManager keyfile и без секретов в argv/logs.
-- [ ] IN PROGRESS — реализована 90-секундная транзакция: candidate profile, одноразовый токен (хранится только hash), подтверждение из Web Manager и автоматический rollback при таймауте/ошибке.
+- [ ] IN PROGRESS — реализована 90-секундная транзакция: candidate profile, одноразовый токен (хранится только hash), подтверждение из Web Manager и автоматический rollback при таймауте/ошибке; pending transactions откатываются также при boot после power loss.
 - [ ] TODO — проверить сценарии восстановления Ethernet и работу с несколькими USB адаптерами на RegMon02; аппаратная проверка ещё не проводилась.
 
 ### Проброс камер / NAT / firewall
-- [ ] IN PROGRESS — staged batch добавляет отдельный UI/API для входящего DNAT, явно выключенный по умолчанию. Для каждого правила обязательны входной/целевой интерфейсы, MAC, TCP/UDP, порты, private IPv4 камеры и разрешённая source CIDR.
-- [ ] IN PROGRESS — nftables используется только в отдельной таблице `ip wallvision`; правила имеют индивидуальные handles/comments, чужие таблицы не flush/replace. Включение IPv4 forwarding фиксируется и откатывается, правила восстанавливаются после reboot.
+- [ ] IN PROGRESS — staged batch добавляет отдельный UI/API для входящего DNAT, явно выключенный по умолчанию. Для каждого правила обязательны входной/целевой интерфейсы, MAC, TCP/UDP, порты, private IPv4 камеры и разрешённая source CIDR. Новое правило требует отдельного одноразового подтверждения в течение 90 секунд; без подтверждения оно удаляется по таймеру или при следующей загрузке.
+- [ ] IN PROGRESS — nftables используется только в отдельной таблице `ip wallvision`; правила имеют индивидуальные handles/comments, чужие таблицы не flush/replace. Включение IPv4 forwarding фиксируется и откатывается, после reboot восстанавливаются только подтверждённые правила, а pending NAT rules откатываются.
 - [ ] IN PROGRESS — удаление пакета останавливает broker, откатывает pending network transactions и удаляет только принадлежащие WallVision NAT rules.
+- [ ] IN PROGRESS — добавлены тесты для NAT token hash, timer dispatch, удаления правил и sysctl rollback; автоматический CI ещё не запускался.
 - [ ] TODO — CI и аудит nftables command construction, внешних конфликтов портов, восстановления после reboot и удаления пакета.
 - [ ] TODO — документировать hairpin NAT, IPv4-only, CGNAT и внешний маршрутизатор; аппаратно проверить включение/выключение, интерфейсы и отсутствие непреднамеренного доступа.
 
@@ -138,4 +141,4 @@
 2026-12-05T11:12:35Z — IN PROGRESS — исправлен тестовый fixture: literal `\` заменён на реальные переводы строк — [commit c212b98](https://github.com/Shnyak/wallvision/commit/c212b98f79b1bcf1ef6e9cfebd9ea3720a2a748d) — CI runs 47513292225 и 47513295008 завершились FAILURE на `cargo fmt --check`; исходный код форматирования исправляется следующим commit. Hardware validation не проводилась.
 
 
-2026-12-05T13:29:56Z — IN PROGRESS — подготовлен staged batch clean-install identity и сетевого блока: root broker, Wi-Fi profiles/priorities (WPA2/WPA3), DHCP/static IPv4/IPv6, routes/metrics, per-interface ONVIF discovery, 90s rollback, opt-in DNAT и uninstall cleanup — [staged commit e7682ce](https://github.com/Shnyak/wallvision/commit/e7682ce02477af6e8a1be47847f0942d660a12c3) — code/tests prepared, но commit chain не опубликован в branch, CI и hardware validation не запускались.
+2026-12-05T13:52:31Z — IN PROGRESS — staged implementation включает clean-install identity, NetworkManager broker, WPA2/WPA3 profiles, DHCP/static IPv4/IPv6, routes/metrics, per-interface ONVIF discovery, 90s profile rollback с boot recovery, opt-in DNAT с обязательным 90s confirmation, uninstall cleanup, тесты и manual package-build gate — [implementation commit 1b05d4a](https://github.com/Shnyak/wallvision/commit/1b05d4a64467fa86906a1f9274f6dcb06381c9d6). Branch ref не обновлён, CI и hardware validation не запускались.
