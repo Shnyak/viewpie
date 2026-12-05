@@ -691,8 +691,7 @@ def ensure_nft_chains():
     run_exec([NFT, "add", "table", "ip", "wallvision"], timeout=10, check=False)
     run_exec([
         NFT, "add", "chain", "ip", "wallvision", "prerouting", "{",
-        "type", "nat", "hook", "prerouting", "priority", "dstnat", ";",
-        "policy", "accept", ";", "}",
+        "type", "nat", "hook", "prerouting", "priority", "dstnat", ";", "}",
     ], timeout=10, check=False)
     run_exec([
         NFT, "add", "chain", "ip", "wallvision", "forward", "{",
