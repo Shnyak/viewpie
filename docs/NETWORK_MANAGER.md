@@ -82,13 +82,19 @@ by default and is distinct from:
 Each rule requires an ingress and egress interface (with expected MACs), TCP
 or UDP, external and camera ports, a private IPv4 destination, and an explicit
 source CIDR. 0.0.0.0/0 is allowed only when the user enters it deliberately.
+A newly added rule starts in a pending state with a separate 90-second
+systemd rollback timer. The Web Manager receives a one-time token and must
+confirm the rule after checking camera reachability. Only the token hash is
+stored. Unconfirmed rules are removed on timeout and are also rolled back at
+boot if power was lost before confirmation.
 
 Rules are placed only in the dedicated ip wallvision nftables table. The
 helper does not flush or replace unrelated tables or rules. It tracks rule
 comments/handles and the prior net.ipv4.ip_forward value; disabling the last
 WallVision rule restores the sysctl only if WallVision changed it. A systemd
-oneshot service restores explicitly enabled rules after reboot. Package
-removal deletes only WallVision-owned rules and restores its sysctl change.
+oneshot service restores only confirmed rules after reboot. Package removal
+deletes only WallVision-owned rules, stops their timers, rolls back pending
+network transactions and restores its sysctl change.
 
 The current implementation is IPv4 DNAT. Hairpin NAT, CGNAT and external
 router/firewall behavior remain deployment constraints.
