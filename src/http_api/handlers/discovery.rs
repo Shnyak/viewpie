@@ -267,6 +267,235 @@ fn validate_onvif_xaddr(value: &str) -> Result<(reqwest::Url, Ipv4Addr), ApiErro
     Ok((url, address))
 }
 
+
+#[derive(Debug, Deserialize)]
+pub struct ProfilesRequest {
+    pub xaddr: String,
+    #[serde(default)]
+    pub username: Option<String>,
+    #[serde(default)]
+    pub password: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct OnvifProfile {
+    pub token: String,
+    pub name: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct ProfilesResponse {
+    pub host: String,
+    pub profiles: Vec<OnvifProfile>,
+}
+
+/// Read media profiles from one explicitly selected ONVIF device.
+pub async fn get_media_profiles(
+    Json(request): Json<ProfilesRequest>,
+) -> Result<Json<ProfilesResponse>, ApiError> {
+    let _permit = DEVICE_INFO_SEMAPHORE
+        .try_acquire()
+        .map_err(|_| ApiError::Unavailable("ONVIF device query limit reached".into()))?;
+    validate_credentials(request.username.as_deref(), request.password.as_deref())?;
+    let (url, address) = validate_onvif_xaddr(&request.xaddr)?;
+    let xml = onvif_soap_post(
+        url,
+        request.username.as_deref(),
+        request.password.as_deref(),
+        r#"<trt:GetProfiles/>"#,
+    )
+    .await?;
+    let profiles = extract_profiles(&xml);
+    if profiles.is_empty() {
+        return Err(ApiError::Unavailable(
+            "ONVIF device returned no media profiles".into(),
+        ));
+    }
+    Ok(Json(ProfilesResponse {
+        host: address.to_string(),
+        profiles,
+    }))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct StreamUriRequest {
+    pub xaddr: String,
+    pub profile_token: String,
+    #[serde(default)]
+    pub username: Option<String>,
+    #[serde(default)]
+    pub password: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct StreamUriResponse {
+    pub host: String,
+    pub profile_token: String,
+    pub uri: String,
+}
+
+/// Resolve an RTSP URI for a profile explicitly selected by the operator.
+pub async fn get_stream_uri(
+    Json(request): Json<StreamUriRequest>,
+) -> Result<Json<StreamUriResponse>, ApiError> {
+    let _permit = DEVICE_INFO_SEMAPHORE
+        .try_acquire()
+        .map_err(|_| ApiError::Unavailable("ONVIF device query limit reached".into()))?;
+    validate_credentials(request.username.as_deref(), request.password.as_deref())?;
+    if request.profile_token.is_empty()
+        || request.profile_token.len() > 256
+        || request.profile_token.chars().any(char::is_control)
+    {
+        return Err(ApiError::bad_request("invalid ONVIF profile token"));
+    }
+    let (url, address) = validate_onvif_xaddr(&request.xaddr)?;
+    let token = xml_escape(&request.profile_token);
+    let body = format!(
+        r#"<trt:GetStreamUri>
+<trt:StreamSetup><tt:Stream>RTP-Unicast</tt:Stream>
+<tt:Transport><tt:Protocol>RTSP</tt:Protocol></tt:Transport></trt:StreamSetup>
+<trt:ProfileToken>{token}</trt:ProfileToken>
+</trt:GetStreamUri>"#
+    );
+    let xml = onvif_soap_post(
+        url,
+        request.username.as_deref(),
+        request.password.as_deref(),
+        &body,
+    )
+    .await?;
+    let uri = extract_local_element(&xml, "Uri")
+        .map(|value| xml_unescape(&value))
+        .filter(|value| {
+            value.starts_with("rtsp://") || value.starts_with("rtsps://")
+        })
+        .ok_or_else(|| {
+            ApiError::Unavailable("ONVIF device did not return a valid RTSP stream URI".into())
+        })?;
+    Ok(Json(StreamUriResponse {
+        host: address.to_string(),
+        profile_token: request.profile_token,
+        uri,
+    }))
+}
+
+fn validate_credentials(username: Option<&str>, password: Option<&str>) -> Result<(), ApiError> {
+    if username.is_some_and(str::is_empty)
+        || (username.is_none() && password.is_some())
+    {
+        return Err(ApiError::bad_request(
+            "provide a non-empty username when supplying ONVIF credentials",
+        ));
+    }
+    Ok(())
+}
+
+async fn onvif_soap_post(
+    url: reqwest::Url,
+    username: Option<&str>,
+    password: Option<&str>,
+    body: &str,
+) -> Result<String, ApiError> {
+    let client = reqwest::Client::builder()
+        .connect_timeout(Duration::from_secs(3))
+        .timeout(Duration::from_secs(5))
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .map_err(|error| ApiError::Unavailable(format!("cannot create ONVIF client: {error}")))?;
+    let envelope = format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope"
+ xmlns:tds="http://www.onvif.org/ver10/device/wsdl"
+ xmlns:trt="http://www.onvif.org/ver10/media/wsdl"
+ xmlns:tt="http://www.onvif.org/ver10/schema">
+ <s:Body>{body}</s:Body>
+</s:Envelope>"#
+    );
+    let mut call = client
+        .post(url)
+        .header("Content-Type", "application/soap+xml; charset=utf-8")
+        .body(envelope);
+    if let Some(username) = username {
+        call = call.basic_auth(username, password);
+    }
+    let mut response = call.send().await.map_err(|_| {
+        ApiError::Unavailable(
+            "ONVIF device did not answer the request; check credentials and endpoint".into(),
+        )
+    })?;
+    if !response.status().is_success() {
+        return Err(ApiError::Unavailable(format!(
+            "ONVIF device returned HTTP {}",
+            response.status()
+        )));
+    }
+    if response.content_length().is_some_and(|length| length > 65_536) {
+        return Err(ApiError::Unavailable("ONVIF response exceeds 64 KiB".into()));
+    }
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|_| ApiError::Unavailable("could not read ONVIF response".into()))?
+    {
+        if bytes.len() + chunk.len() > 65_536 {
+            return Err(ApiError::Unavailable("ONVIF response exceeds 64 KiB".into()));
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    String::from_utf8(bytes)
+        .map_err(|_| ApiError::Unavailable("ONVIF response is not UTF-8 XML".into()))
+}
+
+fn extract_profiles(xml: &str) -> Vec<OnvifProfile> {
+    let mut profiles = Vec::new();
+    let mut offset = 0;
+    while let Some(relative) = xml[offset..].find("<") {
+        let start = offset + relative;
+        let Some(end_relative) = xml[start..].find('>') else { break };
+        let end = start + end_relative;
+        let tag = &xml[start..=end];
+        let local = tag.trim_start_matches('<').split_whitespace().next().unwrap_or("");
+        if local.rsplit(':').next() != Some("Profiles") || tag.starts_with("</") {
+            offset = end + 1;
+            continue;
+        }
+        let Some(token) = xml_attribute(tag, "token") else {
+            offset = end + 1;
+            continue;
+        };
+        let rest = &xml[end + 1..];
+        let close = rest.find("</").unwrap_or(rest.len());
+        let name = extract_local_element(&rest[..close], "Name").map(|value| xml_unescape(&value));
+        profiles.push(OnvifProfile {
+            token: xml_unescape(&token),
+            name,
+        });
+        offset = end + 1 + close;
+        if offset >= xml.len() { break; }
+    }
+    profiles
+}
+
+fn xml_attribute(tag: &str, name: &str) -> Option<String> {
+    let needle = format!("{name}=");
+    let start = tag.find(&needle)? + needle.len();
+    let quote = tag.as_bytes().get(start).copied()?;
+    if quote != b'"' && quote != b'\'' { return None; }
+    let value_start = start + 1;
+    let value_end = tag[value_start..].find(char::from(quote))? + value_start;
+    Some(tag[value_start..value_end].to_string())
+}
+
+fn xml_escape(value: &str) -> String {
+    value
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&apos;")
+}
+
 #[derive(Clone, Copy)]
 struct Ipv4Cidr {
     network: u32,
