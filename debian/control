@@ -28,9 +28,6 @@ Package: wallvision
 # on, and restricting it means dh silently does nothing when the build host is
 # not on the list.
 Architecture: any
-Breaks: viewpie (<< ${binary:Version})
-Replaces: viewpie (<< ${binary:Version})
-Provides: viewpie (= ${binary:Version})
 # Derived from what the binary links rather than listed by hand: the set is
 # large, because libavcodec pulls in every codec it can decode, and a hand
 # written list goes stale the first time something new is linked.
