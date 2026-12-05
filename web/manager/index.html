@@ -87,6 +87,34 @@
           <p id="discovery-status" class="muted wide">Поиск отправляется через выбранный адаптер. Основная и дополнительные CIDR задают объединённый фильтр ответов.</p>
         </div>
         <div id="discovery-list" class="list"></div>
+        <div class="panel nvr-panel">
+          <div class="section-heading">
+            <div>
+              <h2>Каналы видеорегистратора</h2>
+              <p class="muted">Автоопределение Hikvision ISAPI и Dahua CGI. Логин и пароль используются для доступа к NVR и по умолчанию подставляются в RTSP URL; проверьте URL перед сохранением.</p>
+            </div>
+            <button id="nvr-discover" type="button">Найти каналы NVR</button>
+          </div>
+          <div class="form-grid">
+            <label>IP-адрес NVR<input id="nvr-host" inputmode="decimal" maxlength="15" placeholder="192.168.1.100"></label>
+            <label>HTTP-порт<input id="nvr-http-port" type="number" min="1" max="65535" value="80"></label>
+            <label>RTSP-порт<input id="nvr-rtsp-port" type="number" min="1" max="65535" value="554"></label>
+            <label>Производитель<select id="nvr-vendor"><option value="auto">Автоопределение</option><option value="hikvision">Hikvision</option><option value="dahua">Dahua</option></select></label>
+            <label>Логин NVR<input id="nvr-username" autocomplete="off"></label>
+            <label>Пароль NVR<input id="nvr-password" type="password" autocomplete="new-password"></label>
+            <p id="nvr-status" class="muted wide" aria-live="polite">Введите адрес регистратора и учётные данные. Для неподдерживаемых моделей доступен ручной шаблон канала.</p>
+          </div>
+          <div id="nvr-channel-list" class="list"></div>
+          <details class="wide">
+            <summary>Ручной выбор канала и RTSP-шаблон</summary>
+            <div class="form-grid">
+              <label>Производитель<select id="nvr-manual-vendor"><option value="hikvision">Hikvision</option><option value="dahua">Dahua</option></select></label>
+              <label>Номер канала<input id="nvr-manual-channel" type="number" min="1" max="64" value="1"></label>
+              <label>Поток<select id="nvr-manual-stream"><option value="main">Основной</option><option value="sub">Дополнительный</option></select></label>
+              <button id="nvr-manual-add" type="button">Подставить RTSP URL в форму камеры</button>
+            </div>
+          </details>
+        </div>
       </section>
 
       <section id="tab-panels" class="tab-page" hidden>

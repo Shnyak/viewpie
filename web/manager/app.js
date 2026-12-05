@@ -1105,13 +1105,24 @@
       $("discovery-status").textContent = "Проверено за " + result.elapsed_ms + " мс. Найдено устройств: " + result.devices.length + ".";
       $("discovery-list").innerHTML = result.devices.map(function (device) {
         var xaddr = device.xaddrs[0] || "";
+        var nvrHost = "";
+        var nvrPort = 80;
+        if (xaddr) {
+          try {
+            var parsedXaddr = new URL(xaddr);
+            nvrHost = parsedXaddr.hostname;
+            nvrPort = parsedXaddr.port ? Number(parsedXaddr.port) : 80;
+            if (parsedXaddr.protocol === "https:" && !parsedXaddr.port) nvrPort = 80;
+          } catch (_) {}
+        }
         return '<article class="list-item"><div><strong>' + escapeHtml(device.host) + '</strong><small>' +
           escapeHtml(device.types || "ONVIF device") + '</small><small>' +
           escapeHtml(device.scopes || "Описание устройства не предоставлено") + '</small><small>' +
           device.xaddrs.map(escapeHtml).join("<br>") + '</small><div class="device-info muted"></div></div>' +
           '<div class="actions"><span class="status-pill">Обнаружено</span>' +
           (xaddr ? '<button class="secondary device-info-button" data-xaddr="' + escapeAttr(xaddr) + '">Определить модель</button>' +
-            '<button class="secondary device-profiles-button" data-xaddr="' + escapeAttr(xaddr) + '">Профили и RTSP</button>' : '') +
+            '<button class="secondary device-profiles-button" data-xaddr="' + escapeAttr(xaddr) + '">Профили и RTSP</button>' +
+            '<button class="secondary nvr-use-device" data-host="' + escapeAttr(nvrHost) + '" data-port="' + nvrPort + '">Использовать как NVR</button>' : '') +
           '<div class="device-profiles"></div>' +
           '</div></article>';
       }).join("") || '<p class="muted">Устройства не ответили. Проверьте multicast, VLAN и межсетевой экран.</p>';
@@ -1220,6 +1231,18 @@
                 password: password || null
               })
             });
+            var xaddrUrl = new URL(infoButton.dataset.xaddr);
+            $("nvr-host").value = xaddrUrl.hostname;
+            $("nvr-http-port").value = xaddrUrl.protocol === "https:" && !xaddrUrl.port
+              ? "80" : (xaddrUrl.port || "80");
+            var detectedVendor = String(info.manufacturer || "").toLowerCase();
+            if (detectedVendor.indexOf("hikvision") >= 0) {
+              $("nvr-vendor").value = "hikvision";
+              $("nvr-manual-vendor").value = "hikvision";
+            } else if (detectedVendor.indexOf("dahua") >= 0) {
+              $("nvr-vendor").value = "dahua";
+              $("nvr-manual-vendor").value = "dahua";
+            }
             output.textContent = [
               info.manufacturer && ("Производитель: " + info.manufacturer),
               info.model && ("Модель: " + info.model),
@@ -1239,6 +1262,124 @@
       $("discovery-status").textContent = error.message || String(error);
     } finally { button.disabled = false; }
   });
+
+  Array.prototype.forEach.call(document.querySelectorAll(".nvr-use-device"), function (nvrButton) {
+    nvrButton.addEventListener("click", function () {
+      $("nvr-host").value = nvrButton.dataset.host || "";
+      $("nvr-http-port").value = nvrButton.dataset.port || "80";
+      $("nvr-username").value = $("discovery-username").value.trim();
+      $("nvr-password").value = $("discovery-password").value;
+      $("nvr-status").textContent = "Адрес ONVIF-устройства перенесён. Проверьте HTTP-порт и выполните поиск каналов.";
+      $("nvr-host").scrollIntoView({ behavior: "smooth", block: "center" });
+    });
+  });
+
+  var buildNvrRtspUrl = function (streamPath) {
+    var host = $("nvr-host").value.trim();
+    var port = Number($("nvr-rtsp-port").value || 554);
+    if (!host) throw new Error("Укажите IP-адрес NVR.");
+    if (!Number.isInteger(port) || port < 1 || port > 65535) {
+      throw new Error("RTSP-порт должен быть от 1 до 65535.");
+    }
+    var username = $("nvr-username").value.trim();
+    var password = $("nvr-password").value;
+    var userInfo = username
+      ? encodeURIComponent(username) + (password ? ":" + encodeURIComponent(password) : "") + "@"
+      : "";
+    return "rtsp://" + userInfo + host + ":" + port + streamPath;
+  };
+
+  var addNvrCamera = function (channel, stream, streamPath) {
+    var host = $("nvr-host").value.trim();
+    var safeHost = host.replace(/[^0-9A-Za-z_-]+/g, "_");
+    var url = buildNvrRtspUrl(streamPath);
+    document.querySelector('[data-tab="cameras"]').click();
+    if (!$("camera-form").hidden) $("camera-cancel").click();
+    $("camera-add-toggle").click();
+    $("camera-name").value = "nvr_" + safeHost + "_ch" + channel + "_" + stream;
+    $("camera-name").readOnly = false;
+    $("camera-url").value = url;
+    $("camera-fullscreen").value = "";
+    $("camera-submit").textContent = "Сохранить камеру";
+    $("camera-form").scrollIntoView({ behavior: "smooth", block: "start" });
+    toast("RTSP URL подставлен. Проверьте его и сохраните камеру.");
+  };
+
+  $("nvr-discover").addEventListener("click", async function () {
+    var button = $("nvr-discover");
+    button.disabled = true;
+    $("nvr-status").textContent = "Определяю производителя и запрашиваю список каналов…";
+    $("nvr-channel-list").textContent = "";
+    try {
+      var result = await api("/api/discovery/nvr/channels", {
+        method: "POST",
+        body: JSON.stringify({
+          host: $("nvr-host").value.trim(),
+          http_port: Number($("nvr-http-port").value || 80),
+          rtsp_port: Number($("nvr-rtsp-port").value || 554),
+          vendor: $("nvr-vendor").value,
+          username: $("nvr-username").value.trim() || null,
+          password: $("nvr-password").value || null
+        })
+      });
+      $("nvr-manual-vendor").value = result.vendor.toLowerCase();
+      $("nvr-status").textContent = result.vendor + (result.model ? " · " + result.model : "")
+        + " · каналов: " + result.channels.length + ". Выберите основной или дополнительный поток.";
+      $("nvr-channel-list").innerHTML = result.channels.map(function (channel) {
+        var online = channel.online === true ? "Онлайн"
+          : (channel.online === false ? "Не в сети" : "Статус неизвестен");
+        return '<article class="list-item"><div><strong>' + escapeHtml(channel.name) + '</strong>' +
+          '<small>Канал ' + channel.channel + ' · ' + online + '</small>' +
+          (channel.source_ip ? '<small>IP камеры: ' + escapeHtml(channel.source_ip) + '</small>' : '') +
+          '</div><div class="actions">' +
+          '<button type="button" class="secondary nvr-add-stream" data-channel="' + channel.channel +
+          '" data-stream="main" data-path="' + escapeAttr(channel.main_stream_path) + '">Основной поток</button>' +
+          '<button type="button" class="secondary nvr-add-stream" data-channel="' + channel.channel +
+          '" data-stream="sub" data-path="' + escapeAttr(channel.sub_stream_path) + '">Дополнительный</button>' +
+          '</div></article>';
+      }).join("");
+      Array.prototype.forEach.call(document.querySelectorAll(".nvr-add-stream"), function (streamButton) {
+        streamButton.addEventListener("click", function () {
+          try {
+            addNvrCamera(
+              Number(streamButton.dataset.channel),
+              streamButton.dataset.stream,
+              streamButton.dataset.path
+            );
+          } catch (error) {
+            $("nvr-status").textContent = error.message || String(error);
+          }
+        });
+      });
+    } catch (error) {
+      $("nvr-status").textContent = (error.message || String(error))
+        + " Можно указать производителя и номер канала вручную.";
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  $("nvr-manual-add").addEventListener("click", function () {
+    var channel = Number($("nvr-manual-channel").value);
+    var vendor = $("nvr-manual-vendor").value;
+    var stream = $("nvr-manual-stream").value;
+    if (!Number.isInteger(channel) || channel < 1 || channel > 64) {
+      $("nvr-status").textContent = "Номер канала должен быть от 1 до 64.";
+      return;
+    }
+    var streamPath;
+    if (vendor === "hikvision") {
+      streamPath = "/Streaming/Channels/" + (channel * 100 + (stream === "sub" ? 2 : 1));
+    } else {
+      streamPath = "/cam/realmonitor?channel=" + channel + "&subtype=" + (stream === "sub" ? 1 : 0);
+    }
+    try {
+      addNvrCamera(channel, stream, streamPath);
+    } catch (error) {
+      $("nvr-status").textContent = error.message || String(error);
+    }
+  });
+
   $("panel-add-toggle").addEventListener("click", function () {
     editingPanel = null;
     $("panel-form").reset();

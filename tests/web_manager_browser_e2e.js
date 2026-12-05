@@ -219,6 +219,54 @@ async function main() {
     assert(restoredConfig.includes("wv1:"));
     assert(!restoredConfig.includes("browser-secret"));
 
+    // The NVR discovery endpoint rejects public targets before making any network request.
+    await page.locator('[data-tab="discovery"]').click();
+    await page.locator("#nvr-host").fill("8.8.8.8");
+    await page.locator("#nvr-discover").click();
+    await waitFor(
+      page,
+      () => document.querySelector("#nvr-status")?.textContent.includes("private or link-local"),
+      "Public NVR target was not rejected"
+    );
+
+    // Manual Hikvision and Dahua RTSP templates encode credentials before camera creation.
+    await page.locator("#nvr-host").fill("192.168.50.10");
+    await page.locator("#nvr-rtsp-port").fill("554");
+    await page.locator("#nvr-username").fill("admin");
+    await page.locator("#nvr-password").fill("p@ss:word");
+    await page.locator("#nvr-manual-vendor").selectOption("dahua");
+    await page.locator("#nvr-manual-channel").fill("2");
+    await page.locator("#nvr-manual-stream").selectOption("sub");
+    await page.locator("#nvr-manual-add").click();
+    await page.locator('[data-tab="cameras"]').click();
+    await waitFor(
+      page,
+      () => !document.querySelector("#camera-form").hidden
+        && document.querySelector("#camera-url").value.startsWith("rtsp://"),
+      "Dahua manual RTSP URL was not inserted"
+    );
+    assert.equal(
+      await page.locator("#camera-url").inputValue(),
+      "rtsp://admin:p%40ss%3Aword@192.168.50.10:554/cam/realmonitor?channel=2&subtype=1"
+    );
+    await page.locator("#camera-cancel").click();
+    await page.locator('[data-tab="discovery"]').click();
+    await page.locator("#nvr-manual-vendor").selectOption("hikvision");
+    await page.locator("#nvr-manual-channel").fill("1");
+    await page.locator("#nvr-manual-stream").selectOption("main");
+    await page.locator("#nvr-manual-add").click();
+    await page.locator('[data-tab="cameras"]').click();
+    await waitFor(
+      page,
+      () => !document.querySelector("#camera-form").hidden
+        && document.querySelector("#camera-url").value.startsWith("rtsp://"),
+      "Hikvision manual RTSP URL was not inserted"
+    );
+    assert.equal(
+      await page.locator("#camera-url").inputValue(),
+      "rtsp://admin:p%40ss%3Aword@192.168.50.10:554/Streaming/Channels/101"
+    );
+
     // Mobile viewport smoke check: the navigation and Manager remain available.
     await page.setViewportSize({ width: 390, height: 844 });
     assert.equal(await page.locator("#manager").isVisible(), true);
