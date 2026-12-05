@@ -85,6 +85,12 @@ impl DigestChallenge {
         let algorithm = self.algorithm.to_ascii_uppercase();
         let digest = if algorithm.starts_with("SHA-256") { MessageDigest::sha256() } else { MessageDigest::md5() };
         let cnonce = uuid::Uuid::new_v4().simple().to_string();
+        self.authorization_with_cnonce(username, password, method, uri, &cnonce)
+    }
+
+    fn authorization_with_cnonce(&self, username: &str, password: &str, method: &str, uri: &str, cnonce: &str) -> Result<String, String> {
+        let algorithm = self.algorithm.to_ascii_uppercase();
+        let digest = if algorithm.starts_with("SHA-256") { MessageDigest::sha256() } else { MessageDigest::md5() };
         let mut ha1 = hex_hash(digest, format!("{username}:{}:{password}", self.realm).as_bytes())?;
         if algorithm.ends_with("-SESS") {
             ha1 = hex_hash(digest, format!("{ha1}:{}:{cnonce}", self.nonce).as_bytes())?;
