@@ -108,11 +108,11 @@
       </section>
 
       <section id="tab-network" class="tab-page" hidden>
-        <div class="section-heading"><div><h1>Сеть</h1><p class="muted">Состояние Ethernet и Wi-Fi через NetworkManager</p></div><div class="actions"><button id="network-refresh" class="secondary">Обновить</button><button id="wifi-scan">Найти Wi-Fi</button></div></div>
+        <div class="section-heading"><div><h1>Сеть</h1><p class="muted">Все обнаруженные адаптеры через NetworkManager</p></div><div class="actions"><button id="network-refresh" class="secondary">Обновить</button></div></div>
         <p id="network-message" class="muted">Загрузка состояния сети…</p>
         <div id="network-devices" class="list"></div>
-        <h2>Доступные Wi-Fi сети</h2>
-        <div id="wifi-networks" class="list"><p class="muted">Нажмите «Найти Wi-Fi» для сканирования.</p></div>
+        <div class="section-heading"><div><h2>Сканирование Wi-Fi</h2><p class="muted">Выберите конкретный адаптер, включая USB Wi-Fi.</p></div><div class="actions"><select id="wifi-interface" aria-label="Wi-Fi адаптер"></select><button id="wifi-scan">Найти Wi-Fi</button></div></div>
+        <div id="wifi-networks" class="list"><p class="muted">Выберите адаптер и нажмите «Найти Wi-Fi».</p></div>
         <p class="muted">Пока доступен только просмотр. Подключение, DHCP и статический IP будут добавлены после реализации безопасного механизма отката, чтобы не потерять доступ к Web Manager.</p>
       </section>
 

@@ -4,7 +4,7 @@
 use std::{process::Stdio, time::Duration};
 
 use axum::Json;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tokio::{process::Command, time::timeout};
 
 use crate::http_api::errors::ApiError;
@@ -26,6 +26,8 @@ pub struct NetworkDevice {
     pub kind: String,
     pub state: String,
     pub connection: Option<String>,
+    pub mac: Option<String>,
+    pub driver: Option<String>,
     pub ssid: Option<String>,
     pub addresses: Vec<String>,
     pub gateway: Option<String>,
@@ -33,7 +35,13 @@ pub struct NetworkDevice {
 
 #[derive(Debug, Serialize)]
 pub struct WifiScanResponse {
+    pub interface: String,
     pub networks: Vec<WifiNetwork>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct WifiScanRequest {
+    pub interface: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -87,7 +95,7 @@ pub async fn status() -> Result<Json<NetworkStatus>, ApiError> {
             continue;
         }
         let interface = fields[0].clone();
-        if interface != "eth0" && interface != "wlan0" {
+        if interface.is_empty() || interface.len() > 15 {
             continue;
         }
         let details = run_nmcli(
@@ -96,7 +104,7 @@ pub async fn status() -> Result<Json<NetworkStatus>, ApiError> {
                 "--escape",
                 "yes",
                 "--fields",
-                "IP4.ADDRESS,IP4.GATEWAY",
+                "GENERAL.HWADDR,GENERAL.DRIVER,IP4.ADDRESS,IP4.GATEWAY,IP6.ADDRESS,IP6.GATEWAY",
                 "device",
                 "show",
                 &interface,
@@ -107,54 +115,71 @@ pub async fn status() -> Result<Json<NetworkStatus>, ApiError> {
         .unwrap_or_default();
         let mut addresses = Vec::new();
         let mut gateway = None;
+        let mut mac = None;
+        let mut driver = None;
         for detail in details.lines() {
             if let Some((key, value)) = split_escaped_once(detail, ':') {
-                if key.starts_with("IP4.ADDRESS") && !value.is_empty() {
+                if key == "GENERAL.HWADDR" && !value.is_empty() && value != "--" {
+                    mac = Some(value);
+                } else if key == "GENERAL.DRIVER" && !value.is_empty() && value != "--" {
+                    driver = Some(value);
+                } else if (key.starts_with("IP4.ADDRESS") || key.starts_with("IP6.ADDRESS"))
+                    && !value.is_empty()
+                {
                     addresses.push(value);
-                } else if key == "IP4.GATEWAY" && !value.is_empty() {
-                    gateway = Some(value);
+                } else if (key == "IP4.GATEWAY" || key == "IP6.GATEWAY")
+                    && !value.is_empty()
+                    && value != "--"
+                {
+                    gateway.get_or_insert(value);
                 }
             }
         }
+        let kind = fields[1].clone();
+        let ssid = if kind == "wifi" {
+            let wifi = run_nmcli(
+                &[
+                    "--terse",
+                    "--escape",
+                    "yes",
+                    "--fields",
+                    "IN-USE,SSID",
+                    "device",
+                    "wifi",
+                    "list",
+                    "ifname",
+                    &interface,
+                    "--rescan",
+                    "no",
+                ],
+                COMMAND_TIMEOUT,
+            )
+            .await
+            .unwrap_or_default();
+            wifi.lines().find_map(|line| {
+                let values = split_escaped(line, ':');
+                (values.len() >= 2 && values[0] == "*")
+                    .then(|| nonempty(values.get(1)))
+                    .flatten()
+            })
+        } else {
+            None
+        };
         devices.push(NetworkDevice {
             interface,
-            kind: fields[1].clone(),
+            kind,
             state: fields[2].clone(),
             connection: nonempty(fields.get(3)),
-            ssid: None,
+            mac,
+            driver,
+            ssid,
             addresses,
             gateway,
         });
     }
 
-    if let Ok(wifi) = run_nmcli(
-        &[
-            "--terse",
-            "--escape",
-            "yes",
-            "--fields",
-            "IN-USE,SSID,SIGNAL,SECURITY",
-            "device",
-            "wifi",
-            "list",
-            "--rescan",
-            "no",
-        ],
-        COMMAND_TIMEOUT,
-    )
-    .await
-    {
-        for line in wifi.lines() {
-            let fields = split_escaped(line, ':');
-            if fields.len() >= 4 && fields[0] == "*" {
-                if let Some(device) = devices.iter_mut().find(|item| item.interface == "wlan0") {
-                    device.ssid = nonempty(fields.get(1));
-                }
-            }
-        }
-    }
-
-    // Always report both expected Raspberry Pi interfaces, including missing hardware.
+    // Keep the built-in Raspberry Pi interfaces visible even when absent;
+    // all additional USB and virtual NetworkManager devices remain listed.
     for (interface, kind) in [("eth0", "ethernet"), ("wlan0", "wifi")] {
         if !devices.iter().any(|device| device.interface == interface) {
             devices.push(NetworkDevice {
@@ -162,6 +187,8 @@ pub async fn status() -> Result<Json<NetworkStatus>, ApiError> {
                 kind: kind.into(),
                 state: "не обнаружен".into(),
                 connection: None,
+                mac: None,
+                driver: None,
                 ssid: None,
                 addresses: Vec::new(),
                 gateway: None,
@@ -178,7 +205,43 @@ pub async fn status() -> Result<Json<NetworkStatus>, ApiError> {
 }
 
 /// Trigger a bounded, on-demand Wi-Fi scan. No connection or profile is changed.
-pub async fn scan_wifi() -> Result<Json<WifiScanResponse>, ApiError> {
+pub async fn scan_wifi(
+    Json(input): Json<WifiScanRequest>,
+) -> Result<Json<WifiScanResponse>, ApiError> {
+    if input.interface.is_empty()
+        || input.interface.len() > 15
+        || !input
+            .interface
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'.' | b':'))
+    {
+        return Err(ApiError::bad_request("invalid network interface name"));
+    }
+
+    let inventory = run_nmcli(
+        &[
+            "--terse",
+            "--escape",
+            "yes",
+            "--fields",
+            "DEVICE,TYPE",
+            "device",
+            "status",
+        ],
+        COMMAND_TIMEOUT,
+    )
+    .await
+    .map_err(ApiError::Unavailable)?;
+    let is_wifi = inventory.lines().any(|line| {
+        let fields = split_escaped(line, ':');
+        fields.len() >= 2 && fields[0] == input.interface && fields[1] == "wifi"
+    });
+    if !is_wifi {
+        return Err(ApiError::bad_request(
+            "selected interface is not an available Wi-Fi adapter",
+        ));
+    }
+
     let output = run_nmcli(
         &[
             "--terse",
@@ -189,6 +252,8 @@ pub async fn scan_wifi() -> Result<Json<WifiScanResponse>, ApiError> {
             "device",
             "wifi",
             "list",
+            "ifname",
+            &input.interface,
             "--rescan",
             "yes",
         ],
@@ -222,7 +287,10 @@ pub async fn scan_wifi() -> Result<Json<WifiScanResponse>, ApiError> {
     });
     networks.dedup_by(|left, right| left.bssid == right.bssid);
     networks.truncate(128);
-    Ok(Json(WifiScanResponse { networks }))
+    Ok(Json(WifiScanResponse {
+        interface: input.interface,
+        networks,
+    }))
 }
 
 async fn run_nmcli(args: &[&str], limit: Duration) -> Result<String, String> {
