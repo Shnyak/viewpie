@@ -35,6 +35,7 @@ pub async fn export_backup(
             "backup passphrase must contain 12-1024 bytes",
         ));
     }
+    let _config_guard = state.config_update_lock.lock().await;
     let path = state.config_path.as_str().to_string();
     let passphrase = input.passphrase;
     let backup = tokio::task::spawn_blocking(move || {
@@ -69,6 +70,7 @@ pub async fn restore_backup(
     }
     let backup = decode_block(&input.backup_base64)
         .map_err(|_| ApiError::bad_request("backup file is not valid base64"))?;
+    let _config_guard = state.config_update_lock.lock().await;
     let path = state.config_path.as_str().to_string();
     let passphrase = input.passphrase;
     tokio::task::spawn_blocking(move || {
