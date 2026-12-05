@@ -771,3 +771,75 @@ pub async fn delete_saved_profile(
         broker_request(json!({"op": "delete_profile", "uuid": uuid})).await?,
     ))
 }
+
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct NetworkForwardingRequest {
+    pub ingress_interface: String,
+    #[serde(default)]
+    pub ingress_mac: String,
+    pub egress_interface: String,
+    #[serde(default)]
+    pub egress_mac: String,
+    pub protocol: String,
+    pub external_port: u16,
+    pub destination_ip: String,
+    pub destination_port: u16,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct NetworkForwardingRule {
+    pub id: String,
+    pub ingress_interface: String,
+    pub ingress_mac: String,
+    pub egress_interface: String,
+    pub egress_mac: String,
+    pub protocol: String,
+    pub external_port: u16,
+    pub destination_ip: String,
+    pub destination_port: u16,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct NetworkForwardingListResponse {
+    pub rules: Vec<NetworkForwardingRule>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct NetworkForwardingCreateResponse {
+    pub rule: NetworkForwardingRule,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct NetworkForwardingDeleteResponse {
+    pub deleted: bool,
+    pub rule_id: String,
+}
+
+/// List explicitly enabled inbound DNAT rules owned by WallVision.
+pub async fn list_forwarding() -> Result<Json<NetworkForwardingListResponse>, ApiError> {
+    Ok(Json(broker_request(json!({"op": "list_forwarding"})).await?))
+}
+
+/// Enable one explicit inbound port-forwarding rule. Disabled by default.
+pub async fn add_forwarding(
+    Json(input): Json<NetworkForwardingRequest>,
+) -> Result<Json<NetworkForwardingCreateResponse>, ApiError> {
+    let mut payload = serde_json::to_value(input)
+        .map_err(|error| ApiError::Internal(format!("invalid forwarding request: {error}")))?;
+    payload
+        .as_object_mut()
+        .ok_or_else(|| ApiError::Internal("forwarding request is not an object".into()))?
+        .insert("op".into(), Value::String("add_forwarding".into()));
+    Ok(Json(broker_request(payload).await?))
+}
+
+/// Remove only the selected WallVision-owned nftables rule.
+pub async fn delete_forwarding(
+    Path(rule_id): Path<String>,
+) -> Result<Json<NetworkForwardingDeleteResponse>, ApiError> {
+    Ok(Json(
+        broker_request(json!({"op": "delete_forwarding", "rule_id": rule_id})).await?,
+    ))
+}
