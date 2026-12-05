@@ -5,7 +5,10 @@
 //! The key is readable only by the wallvision service account; this protects config
 //! backups and accidental disclosure, not a fully compromised root account.
 
-use std::fs::{self, OpenOptions};
+use std::fs;
+#[cfg(not(unix))]
+use std::fs::OpenOptions;
+#[cfg(not(unix))]
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
@@ -223,9 +226,6 @@ pub(crate) fn encrypt_url(
     value: &str,
     key: &[u8; KEY_LEN],
 ) -> Result<String, openssl::error::ErrorStack> {
-    if value.starts_with(PREFIX) {
-        return Ok(value.to_string());
-    }
     let cipher = Cipher::aes_256_gcm();
     let mut nonce = [0u8; NONCE_LEN];
     rand_bytes(&mut nonce)?;
@@ -285,6 +285,48 @@ mod tests {
             decrypt_url(&first, &key).unwrap().0,
             "rtsp://operator:secret@camera/live"
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn rejects_symlink_key_file() {
+        use std::os::unix::fs::symlink;
+
+        let dir = tempfile::tempdir().unwrap();
+        let config = dir.path().join("wallvision.yaml");
+        let key_dir = dir.path().join(".wallvision");
+        fs::create_dir(&key_dir).unwrap();
+        let outside = dir.path().join("outside.key");
+        fs::write(&outside, [9u8; KEY_LEN]).unwrap();
+        symlink(&outside, key_dir.join("credentials.key")).unwrap();
+
+        let error = load_or_create_key(config.to_str().unwrap()).unwrap_err();
+        assert_eq!(error.kind(), std::io::ErrorKind::FilesystemLoop);
+        assert_eq!(fs::read(outside).unwrap(), [9u8; KEY_LEN]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn rejects_symlink_key_directory() {
+        use std::os::unix::fs::symlink;
+
+        let dir = tempfile::tempdir().unwrap();
+        let config = dir.path().join("wallvision.yaml");
+        let outside = dir.path().join("outside");
+        fs::create_dir(&outside).unwrap();
+        symlink(&outside, dir.path().join(".wallvision")).unwrap();
+
+        assert!(load_or_create_key(config.to_str().unwrap()).is_err());
+        assert!(!outside.join("credentials.key").exists());
+    }
+
+    #[test]
+    fn plaintext_with_vault_prefix_is_still_encrypted() {
+        let key = [5u8; KEY_LEN];
+        let value = "wv1:this-is-ordinary-plaintext";
+        let encrypted = encrypt_url(value, &key).unwrap();
+        assert_ne!(encrypted, value);
+        assert_eq!(decrypt_url(&encrypted, &key).unwrap().0, value);
     }
 
     #[test]
