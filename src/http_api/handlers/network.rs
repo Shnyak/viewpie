@@ -41,6 +41,18 @@ pub struct NetworkDevice {
     pub wifi_security: Option<String>,
     pub addresses: Vec<String>,
     pub gateway: Option<String>,
+    pub routes: Vec<NetworkRoute>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct NetworkRoute {
+    pub family: String,
+    pub destination: String,
+    pub gateway: Option<String>,
+    pub metric: Option<u32>,
+    pub table: Option<String>,
+    pub protocol: Option<String>,
+    pub is_default: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -170,6 +182,7 @@ pub async fn status() -> Result<Json<NetworkStatus>, ApiError> {
         } else {
             (None, None, None)
         };
+        let routes = interface_routes(&interface).await;
         devices.push(NetworkDevice {
             interface,
             kind,
@@ -182,6 +195,7 @@ pub async fn status() -> Result<Json<NetworkStatus>, ApiError> {
             wifi_security,
             addresses,
             gateway,
+            routes,
         });
     }
 
@@ -201,6 +215,7 @@ pub async fn status() -> Result<Json<NetworkStatus>, ApiError> {
                 wifi_security: None,
                 addresses: Vec::new(),
                 gateway: None,
+                routes: Vec::new(),
             });
         }
     }
@@ -628,4 +643,60 @@ async fn broker_request<T: DeserializeOwned>(request: Value) -> Result<T, ApiErr
     }
     serde_json::from_value(value)
         .map_err(|_| ApiError::Unavailable("network broker response schema mismatch".into()))
+}
+
+
+async fn interface_routes(interface: &str) -> Vec<NetworkRoute> {
+    if !valid_interface_name(interface) {
+        return Vec::new();
+    }
+    let mut routes = Vec::new();
+    for (family, args) in [
+        ("IPv4", vec!["-j", "route", "show", "table", "all", "dev", interface]),
+        ("IPv6", vec!["-6", "-j", "route", "show", "table", "all", "dev", interface]),
+    ] {
+        let mut command = Command::new("ip");
+        command.args(args).stdin(Stdio::null()).stdout(Stdio::piped())
+            .stderr(Stdio::null()).kill_on_drop(true);
+        let output = match timeout(COMMAND_TIMEOUT, command.output()).await {
+            Ok(Ok(output)) if output.status.success() && output.stdout.len() <= OUTPUT_LIMIT => output,
+            _ => continue,
+        };
+        let Ok(value) = serde_json::from_slice::<Value>(&output.stdout) else { continue; };
+        routes.extend(parse_route_values(&value, family));
+    }
+    routes.truncate(128);
+    routes
+}
+
+#[cfg(test)]
+mod route_tests {
+    use super::*;
+
+    #[test]
+    fn parses_default_and_static_route_metrics() {
+        let output = r#"[{"dst":"default","gateway":"192.168.1.1","dev":"eth0","protocol":"dhcp","metric":100,"table":254},{"dst":"10.20.0.0/16","gateway":"192.168.1.2","dev":"eth0","metric":250}]"#;
+        let value: Value = serde_json::from_str(output).unwrap();
+        let routes = parse_route_values(&value, "IPv4");
+        assert_eq!(routes.len(), 2);
+        assert!(routes[0].is_default);
+        assert_eq!(routes[0].metric, Some(100));
+        assert_eq!(routes[1].destination, "10.20.0.0/16");
+        assert_eq!(routes[1].metric, Some(250));
+    }
+}
+
+fn parse_route_values(value: &Value, family: &str) -> Vec<NetworkRoute> {
+    value.as_array().into_iter().flatten().take(128).map(|item| {
+        let destination = item.get("dst").and_then(Value::as_str).unwrap_or("default").to_owned();
+        NetworkRoute {
+            family: family.to_owned(),
+            is_default: destination == "default" || destination == "0.0.0.0/0" || destination == "::/0",
+            destination,
+            gateway: item.get("gateway").and_then(Value::as_str).map(str::to_owned),
+            metric: item.get("metric").and_then(Value::as_u64).and_then(|number| u32::try_from(number).ok()),
+            table: item.get("table").and_then(|value| value.as_str().map(str::to_owned).or_else(|| value.as_u64().map(|number| number.to_string()))),
+            protocol: item.get("protocol").and_then(Value::as_str).map(str::to_owned),
+        }
+    }).collect()
 }

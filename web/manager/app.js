@@ -279,7 +279,13 @@
         (device.wifi_signal != null ? '<small>Сигнал Wi-Fi: ' + escapeHtml(device.wifi_signal + "%") + '</small>' : '') +
         (device.wifi_security ? '<small>Защита Wi-Fi: ' + escapeHtml(device.wifi_security) + '</small>' : '') +
         '<small>IP: ' + escapeHtml((device.addresses || []).join(", ") || "—") + '</small>' +
-        '<small>Шлюз: ' + escapeHtml(device.gateway || "—") + '</small></div>' +
+        '<small>Шлюз: ' + escapeHtml(device.gateway || "—") + '</small>' +
+        (device.routes || []).slice(0, 8).map(function (route) {
+          return '<small>Маршрут ' + escapeHtml(route.family + " " + route.destination) +
+            (route.gateway ? " → " + escapeHtml(route.gateway) : "") +
+            (route.metric != null ? " · метрика " + escapeHtml(route.metric) : "") +
+            (route.is_default ? " · основной" : "") + '</small>';
+        }).join("") + '</div>' +
         (canConfigure ? '<button type="button" class="secondary" data-network-interface="' + escapeAttr(device.interface) + '">Настроить</button>' : '') +
         '</article>';
     }).join("") || '<p class="muted">NetworkManager не обнаружил сетевых интерфейсов.</p>';
@@ -302,6 +308,7 @@
     $("network-ssid-wrap").hidden = !isWifi;
     $("network-security-wrap").hidden = !isWifi;
     $("network-password-wrap").hidden = !isWifi || $("network-config-security").value !== "wpa-psk";
+    updateNetworkIpFields();
     $("network-config-form").hidden = false;
     $("network-config-form").scrollIntoView({ behavior: "smooth", block: "start" });
   };
