@@ -611,7 +611,7 @@ pub async fn rollback_profile(
     ))
 }
 
-async fn broker_request<T: DeserializeOwned>(request: Value) -> Result<T, ApiError> {
+async fn broker_request<T: DeserializeOwned + Send + 'static>(request: Value) -> Result<T, ApiError> {
     let payload = serde_json::to_vec(&request)
         .map_err(|error| ApiError::Internal(format!("cannot encode network request: {error}")))?;
     if payload.len() > OUTPUT_LIMIT {
