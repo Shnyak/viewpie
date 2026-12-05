@@ -208,13 +208,7 @@ pub async fn status() -> Result<Json<NetworkStatus>, ApiError> {
 pub async fn scan_wifi(
     Json(input): Json<WifiScanRequest>,
 ) -> Result<Json<WifiScanResponse>, ApiError> {
-    if input.interface.is_empty()
-        || input.interface.len() > 15
-        || !input
-            .interface
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'.' | b':'))
-    {
+    if !valid_interface_name(&input.interface) {
         return Err(ApiError::bad_request("invalid network interface name"));
     }
 
@@ -232,11 +226,7 @@ pub async fn scan_wifi(
     )
     .await
     .map_err(ApiError::Unavailable)?;
-    let is_wifi = inventory.lines().any(|line| {
-        let fields = split_escaped(line, ':');
-        fields.len() >= 2 && fields[0] == input.interface && fields[1] == "wifi"
-    });
-    if !is_wifi {
+    if !inventory_has_wifi_interface(&inventory, &input.interface) {
         return Err(ApiError::bad_request(
             "selected interface is not an available Wi-Fi adapter",
         ));
@@ -291,6 +281,21 @@ pub async fn scan_wifi(
         interface: input.interface,
         networks,
     }))
+}
+
+fn valid_interface_name(interface: &str) -> bool {
+    !interface.is_empty()
+        && interface.len() <= 15
+        && interface
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'.' | b':'))
+}
+
+fn inventory_has_wifi_interface(inventory: &str, selected: &str) -> bool {
+    inventory.lines().any(|line| {
+        let fields = split_escaped(line, ':');
+        fields.len() >= 2 && fields[0] == selected && fields[1] == "wifi"
+    })
 }
 
 async fn run_nmcli(args: &[&str], limit: Duration) -> Result<String, String> {
@@ -372,7 +377,28 @@ fn nonempty(value: Option<&String>) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{split_escaped, split_escaped_once};
+    use super::{
+        inventory_has_wifi_interface, split_escaped, split_escaped_once, valid_interface_name,
+    };
+
+    #[test]
+    fn interface_name_validation_accepts_linux_network_names_and_rejects_invalid_input() {
+        for name in ["eth0", "wlan0", "enx001122334455", "usb_wifi-1", "wlan0:1"] {
+            assert!(valid_interface_name(name), "expected {name:?} to be accepted");
+        }
+        for name in ["", "interface-name-too-long", "bad/name", "two names", "wifi\\n0"] {
+            assert!(!valid_interface_name(name), "expected {name:?} to be rejected");
+        }
+    }
+
+    #[test]
+    fn wifi_scan_selection_matches_the_exact_wifi_adapter() {
+        let inventory = "eth0:ethernet:connected:LAN\\nwlan0:wifi:connected:Home\\nwlx001122334455:wifi:disconnected:--\\n";
+        assert!(inventory_has_wifi_interface(inventory, "wlan0"));
+        assert!(inventory_has_wifi_interface(inventory, "wlx001122334455"));
+        assert!(!inventory_has_wifi_interface(inventory, "eth0"));
+        assert!(!inventory_has_wifi_interface(inventory, "wlan1"));
+    }
 
     #[test]
     fn nmcli_escaped_fields_preserve_colons_and_backslashes() {
