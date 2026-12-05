@@ -131,14 +131,26 @@ async function main() {
 
     // Query-string credentials are masked in the editor and retained on an unchanged edit.
     await page.locator('button.camera-edit[data-name="browser_cam"]').click();
+    await waitFor(
+      page,
+      () => !document.querySelector("#camera-form").hidden
+        && document.querySelector("#camera-url").value.includes("rtsp://"),
+      "Camera edit form did not load"
+    );
     let maskedUrl = await page.locator("#camera-url").inputValue();
-    assert(maskedUrl.includes("username=••••••"));
-    assert(maskedUrl.includes("password=••••••"));
+    assert(maskedUrl.includes("username=••••••"), "query username was not masked: " + maskedUrl);
+    assert(maskedUrl.includes("password=••••••"), "query password was not masked: " + maskedUrl);
     assert(!maskedUrl.includes("browser-secret"));
     await page.locator("#camera-url").fill(maskedUrl.replace("channel=1", "channel=2"));
     await page.locator("#camera-submit").click();
     await waitFor(page, () => document.querySelector("#camera-form").hidden, "Camera edit did not complete");
     await page.locator('button.camera-edit[data-name="browser_cam"]').click();
+    await waitFor(
+      page,
+      () => !document.querySelector("#camera-form").hidden
+        && document.querySelector("#camera-url").value.includes("rtsp://"),
+      "Edited camera form did not reload"
+    );
     maskedUrl = await page.locator("#camera-url").inputValue();
     assert(maskedUrl.includes("channel=2"));
     assert(maskedUrl.includes("password=••••••"));
