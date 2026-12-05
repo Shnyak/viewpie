@@ -2,6 +2,7 @@
   "use strict";
   var token = "";
   var editingCamera = null;
+  var editingPanel = null;
   var $ = function (id) { return document.getElementById(id); };
   var api = async function (path, options) {
     options = options || {};
@@ -99,15 +100,63 @@
     $("panel-list").innerHTML = (data.panels || []).map(function (panel) {
       var active = data.active === panel.id;
       return '<article class="list-item"><div><strong>' + escapeHtml(panel.name) + '</strong><small>' +
-        escapeHtml(panel.id) + " · камер: " + panel.camera_count + '</small></div>' +
+        escapeHtml(panel.id) + " · камер: " + panel.camera_count + '</small></div><div class="actions">' +
         (active ? '<span class="status-pill active-pill">Активна</span>' :
-        '<button class="secondary activate-panel" data-id="' + escapeAttr(panel.id) + '">Показать</button>') + '</article>';
+        '<button class="secondary activate-panel" data-id="' + escapeAttr(panel.id) + '">Показать</button>') +
+        '<button class="secondary panel-edit" data-id="' + escapeAttr(panel.id) + '">Изменить</button>' +
+        '<button class="danger panel-delete" data-id="' + escapeAttr(panel.id) + '">Удалить</button></div></article>';
     }).join("") || '<p class="muted">Панели ещё не созданы.</p>';
     Array.prototype.forEach.call(document.querySelectorAll(".activate-panel"), function (button) {
       button.addEventListener("click", async function () {
         try { await api("/api/panels/" + encodeURIComponent(button.dataset.id) + "/activate", { method: "POST" }); await loadPanels(); await loadStatus(); toast("Панель переключена."); }
         catch (error) { toast(error.message, true); }
       });
+    });
+    Array.prototype.forEach.call(document.querySelectorAll(".panel-edit"), function (button) {
+      button.addEventListener("click", async function () {
+        try {
+          var panel = await api("/api/panels/" + encodeURIComponent(button.dataset.id));
+          editingPanel = button.dataset.id;
+          $("panel-id").value = editingPanel;
+          $("panel-id").readOnly = true;
+          $("panel-name").value = panel.name || "";
+          $("panel-layout").value = panel.layout || "";
+          $("panel-viewports").value = JSON.stringify(panel.viewports || [], null, 2);
+          $("panel-submit").textContent = "Сохранить изменения";
+          $("panel-form").hidden = false;
+          $("panel-error").textContent = "";
+          renderPanelPreview();
+          $("panel-form").scrollIntoView({ behavior: "smooth", block: "start" });
+        } catch (error) { toast(error.message, true); }
+      });
+    });
+    Array.prototype.forEach.call(document.querySelectorAll(".panel-delete"), function (button) {
+      button.addEventListener("click", async function () {
+        var id = button.dataset.id;
+        if (!window.confirm("Удалить панель «" + id + "»?")) return;
+        try {
+          await api("/api/panels/" + encodeURIComponent(id), { method: "DELETE" });
+          await loadPanels(); await loadStatus(); toast("Панель удалена.");
+        } catch (error) { toast(error.message, true); }
+      });
+    });
+  };
+  var renderPanelPreview = function () {
+    var root = $("panel-preview");
+    root.textContent = "";
+    var rows = $("panel-layout").value.split(/\\r?\\n/).map(function (line) { return line.trim().split(/\\s+/).filter(Boolean); }).filter(function (row) { return row.length; });
+    if (!rows.length) { root.textContent = "Введите сетку"; return; }
+    var width = Math.max.apply(null, rows.map(function (row) { return row.length; }));
+    rows.forEach(function (row) {
+      var rowNode = document.createElement("div");
+      rowNode.className = "preview-row";
+      for (var i = 0; i < width; i += 1) {
+        var cell = document.createElement("div");
+        cell.className = "preview-cell" + (!row[i] || row[i] === "." ? " empty-cell" : "");
+        cell.textContent = row[i] || "—";
+        rowNode.appendChild(cell);
+      }
+      root.appendChild(rowNode);
     });
   };
   var loadSettings = async function () {
@@ -167,6 +216,41 @@
     };
     try { await api("/api/settings", { method: "PUT", body: JSON.stringify(patch) }); $("settings-message").textContent = "Настройки сохранены."; toast("Настройки сохранены."); }
     catch (e) { $("settings-message").textContent = e.message; }
+  });
+  $("panel-add-toggle").addEventListener("click", function () {
+    editingPanel = null;
+    $("panel-form").reset();
+    $("panel-id").readOnly = false;
+    $("panel-submit").textContent = "Сохранить панель";
+    $("panel-viewports").value = "[]";
+    $("panel-error").textContent = "";
+    $("panel-form").hidden = !$("panel-form").hidden;
+    renderPanelPreview();
+  });
+  $("panel-cancel").addEventListener("click", function () {
+    editingPanel = null; $("panel-form").reset(); $("panel-id").readOnly = false;
+    $("panel-submit").textContent = "Сохранить панель"; $("panel-form").hidden = true;
+  });
+  $("panel-layout").addEventListener("input", renderPanelPreview);
+  $("panel-form").addEventListener("submit", async function (event) {
+    event.preventDefault();
+    $("panel-error").textContent = "";
+    var id = $("panel-id").value.trim();
+    var payload;
+    try {
+      payload = {
+        id: id,
+        name: $("panel-name").value.trim(),
+        layout: $("panel-layout").value.trim(),
+        viewports: JSON.parse($("panel-viewports").value || "[]")
+      };
+      if (!Array.isArray(payload.viewports)) throw new Error("Слоты должны быть JSON-массивом.");
+      if (editingPanel) await api("/api/panels/" + encodeURIComponent(editingPanel), { method: "PUT", body: JSON.stringify(payload) });
+      else await api("/api/panels", { method: "POST", body: JSON.stringify(payload) });
+      editingPanel = null; $("panel-form").reset(); $("panel-id").readOnly = false;
+      $("panel-submit").textContent = "Сохранить панель"; $("panel-form").hidden = true;
+      await loadPanels(); await loadStatus(); toast("Панель сохранена.");
+    } catch (error) { $("panel-error").textContent = error.message || String(error); }
   });
   Array.prototype.forEach.call(document.querySelectorAll(".tab"), function (button) {
     button.addEventListener("click", function () {
