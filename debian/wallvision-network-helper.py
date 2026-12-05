@@ -587,7 +587,7 @@ def delete_profile(request):
 def validate_forwarding_request(request):
     validate_keys(request, (
         "op", "ingress_interface", "ingress_mac", "egress_interface",
-        "egress_mac", "protocol", "external_port", "destination_ip",
+        "egress_mac", "source_cidr", "protocol", "external_port", "destination_ip",
         "destination_port",
     ))
     if request["op"] != "add_forwarding":
@@ -600,6 +600,12 @@ def validate_forwarding_request(request):
         mac = request[field]
         if not isinstance(mac, str) or (mac and not MAC_RE.fullmatch(mac)):
             raise BrokerError("invalid forwarding adapter MAC")
+    try:
+        source_network = ipaddress.ip_network(request["source_cidr"], strict=False)
+    except (ValueError, TypeError) as error:
+        raise BrokerError("invalid forwarding source CIDR") from error
+    if source_network.version != 4:
+        raise BrokerError("forwarding source CIDR must be IPv4")
     protocol = request["protocol"]
     if protocol not in ("tcp", "udp"):
         raise BrokerError("forwarding protocol must be TCP or UDP")
@@ -619,7 +625,7 @@ def validate_forwarding_request(request):
     return {
         "ingress_interface": ingress, "ingress_mac": request["ingress_mac"].lower(),
         "egress_interface": egress, "egress_mac": request["egress_mac"].lower(),
-        "protocol": protocol, "external_port": external_port,
+        "source_cidr": str(source_network), "protocol": protocol, "external_port": external_port,
         "destination_ip": str(destination), "destination_port": destination_port,
     }
 
@@ -690,7 +696,7 @@ def add_nft_prerouting_rule(rule):
     tag = forwarding_comment(rule["id"])
     run_exec([
         NFT, "add", "rule", "ip", "wallvision", "prerouting",
-        "iifname", rule["ingress_interface"], rule["protocol"], "dport",
+        "iifname", rule["ingress_interface"], "ip", "saddr", rule["source_cidr"], rule["protocol"], "dport",
         str(rule["external_port"]), "dnat", "to",
         rule["destination_ip"] + ":" + str(rule["destination_port"]),
         "comment", tag,
@@ -702,7 +708,7 @@ def add_nft_forward_rule(rule):
     run_exec([
         NFT, "add", "rule", "ip", "wallvision", "forward",
         "iifname", rule["ingress_interface"], "oifname", rule["egress_interface"],
-        "ip", "daddr", rule["destination_ip"], rule["protocol"], "dport",
+        "ip", "saddr", rule["source_cidr"], "ip", "daddr", rule["destination_ip"], rule["protocol"], "dport",
         str(rule["destination_port"]), "ct", "status", "dnat", "accept",
         "comment", tag,
     ], timeout=10)

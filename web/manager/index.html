@@ -117,10 +117,11 @@
         <div id="network-saved-profiles" class="list"><p class="muted">Загрузка профилей…</p></div>
         <section class="panel" id="network-forwarding">
           <h2>Переадресация портов (NAT / DNAT)</h2>
-          <p class="muted">Это входящее перенаправление порта на камеру. Оно не включает маршрутизацию между интерфейсами и не меняет RTSP-воспроизведение WallVision. Правила выключены по умолчанию. Создавайте их только осознанно: входящий порт может сделать камеру доступной из внешней сети, если это разрешает остальной firewall.</p>
+          <p class="muted">Это входящее перенаправление порта на камеру. Оно не включает маршрутизацию между интерфейсами и не меняет RTSP-воспроизведение WallVision. Правила выключены по умолчанию. Создавайте их только осознанно: укажите разрешённую исходную CIDR-сеть; 0.0.0.0/0 разрешает подключения с любого IPv4-адреса. Входящий порт может сделать камеру доступной извне, если это разрешает остальной firewall.</p>
           <form id="network-forwarding-form" class="form-grid">
             <label>Входящий интерфейс<select id="nat-ingress" required></select></label>
             <label>Интерфейс камеры<select id="nat-egress" required></select></label>
+            <label>Разрешённая исходная сеть<input id="nat-source-cidr" required placeholder="192.168.1.0/24 или 0.0.0.0/0"></label>
             <label>Протокол<select id="nat-protocol"><option value="tcp">TCP</option><option value="udp">UDP</option></select></label>
             <label>Входящий порт<input id="nat-external-port" type="number" min="1" max="65535" required placeholder="8554"></label>
             <label>IPv4 камеры<input id="nat-destination-ip" required placeholder="192.168.1.50"></label>

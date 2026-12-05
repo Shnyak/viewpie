@@ -296,7 +296,7 @@
     $("network-forwarding-list").innerHTML = (forwarding.rules || []).map(function (rule) {
       return '<article class="list-item"><div><strong>' +
         escapeHtml(rule.ingress_interface + " · " + rule.protocol.toUpperCase() + "/" + rule.external_port) +
-        '</strong><small>→ ' + escapeHtml(rule.destination_ip + ":" + rule.destination_port) +
+        '</strong><small>Источник: ' + escapeHtml(rule.source_cidr) + '</small><small>→ ' + escapeHtml(rule.destination_ip + ":" + rule.destination_port) +
         ' через ' + escapeHtml(rule.egress_interface) + '</small></div>' +
         '<button type="button" class="secondary" data-forwarding-delete="' + escapeAttr(rule.id) + '">Отключить</button></article>';
     }).join("") || '<p class="muted">Переадресация отключена. Правил WallVision нет.</p>';
@@ -494,6 +494,7 @@
     var payload = {
       ingress_interface: ingress.interface, ingress_mac: ingress.mac || "",
       egress_interface: egress.interface, egress_mac: egress.mac || "",
+      source_cidr: $("nat-source-cidr").value.trim(),
       protocol: $("nat-protocol").value,
       external_port: Number($("nat-external-port").value),
       destination_ip: $("nat-destination-ip").value.trim(),

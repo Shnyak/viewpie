@@ -169,13 +169,13 @@ class NetworkBrokerTests(unittest.TestCase):
     def test_forwarding_validation_rejects_unsafe_targets_and_ports(self):
         base = {
             "op": "add_forwarding", "ingress_interface": "eth0", "ingress_mac": "",
-            "egress_interface": "eth1", "egress_mac": "", "protocol": "tcp",
+            "egress_interface": "eth1", "egress_mac": "", "source_cidr": "192.168.1.0/24", "protocol": "tcp",
             "external_port": 8554, "destination_ip": "192.168.1.50", "destination_port": 554,
         }
         self.assertEqual(helper.validate_forwarding_request(base)["destination_ip"], "192.168.1.50")
         for patch_values in (
             {"external_port": 0}, {"destination_port": 65536},
-            {"destination_ip": "8.8.8.8"}, {"protocol": "icmp"},
+            {"destination_ip": "8.8.8.8"}, {"source_cidr": "2001:db8::/64"}, {"protocol": "icmp"},
             {"ingress_interface": "eth1"},
         ):
             with self.assertRaises(helper.BrokerError):
@@ -207,7 +207,7 @@ class NetworkBrokerTests(unittest.TestCase):
                 result = helper.add_forwarding({
                     "op": "add_forwarding", "ingress_interface": "eth0",
                     "ingress_mac": "aa:bb:cc:dd:ee:ff", "egress_interface": "eth1",
-                    "egress_mac": "aa:bb:cc:dd:ee:ff", "protocol": "tcp",
+                    "egress_mac": "aa:bb:cc:dd:ee:ff", "source_cidr": "192.168.1.0/24", "protocol": "tcp",
                     "external_port": 8554, "destination_ip": "192.168.1.50",
                     "destination_port": 554,
                 })

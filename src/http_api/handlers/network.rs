@@ -782,6 +782,7 @@ pub struct NetworkForwardingRequest {
     pub egress_interface: String,
     #[serde(default)]
     pub egress_mac: String,
+    pub source_cidr: String,
     pub protocol: String,
     pub external_port: u16,
     pub destination_ip: String,
@@ -795,6 +796,7 @@ pub struct NetworkForwardingRule {
     pub ingress_mac: String,
     pub egress_interface: String,
     pub egress_mac: String,
+    pub source_cidr: String,
     pub protocol: String,
     pub external_port: u16,
     pub destination_ip: String,
