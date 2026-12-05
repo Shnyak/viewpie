@@ -261,18 +261,27 @@ fn start_server() {
 // ---------------------------------------------------------------------------
 
 #[test]
-fn t00_api_requires_bearer_token_for_status_and_camera_routes() {
+fn t00_manager_reads_are_public_but_camera_mutations_require_authorization() {
     start_server();
-    assert_eq!(
-        request_without_token("GET", "/api/status", None).status,
+    // Normal wall/Manager viewing must work after reboot without a master password.
+    assert_eq!(request_without_token("GET", "/api/status", None).status, 200);
+    assert_eq!(request_without_token("GET", "/api/cameras", None).status, 200);
+    assert_ne!(
+        request_without_token("GET", "/api/cameras/yard/snapshot", None).status,
         401
     );
+    // A wrong Bearer token does not change the public read-only access model.
     assert_eq!(
         request_with_token("GET", "/api/cameras", None, Some("wrong-token")).status,
-        401
+        200
     );
+    // Creating a camera remains protected until a master session or service token is supplied.
     assert_eq!(
-        request_without_token("GET", "/api/cameras/yard/snapshot", None).status,
+        request_without_token(
+            "POST",
+            "/api/cameras",
+            Some(r#"{"name":"unauthorized","url":"rtsp://127.0.0.1:1/test"}"#)
+        ).status,
         401
     );
     assert_eq!(request("GET", "/api/status", None).status, 200);
