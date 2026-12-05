@@ -298,8 +298,15 @@ pub async fn get_media_profiles(
         .map_err(|_| ApiError::Unavailable("ONVIF device query limit reached".into()))?;
     validate_credentials(request.username.as_deref(), request.password.as_deref())?;
     let (url, address) = validate_onvif_xaddr(&request.xaddr)?;
-    let xml = onvif_soap_post(
+    let media_url = onvif_media_service_url(
         url,
+        address,
+        request.username.as_deref(),
+        request.password.as_deref(),
+    )
+    .await?;
+    let xml = onvif_soap_post(
+        media_url,
         request.username.as_deref(),
         request.password.as_deref(),
         r#"<trt:GetProfiles/>"#,
@@ -357,8 +364,15 @@ pub async fn get_stream_uri(
 <trt:ProfileToken>{token}</trt:ProfileToken>
 </trt:GetStreamUri>"#
     );
-    let xml = onvif_soap_post(
+    let media_url = onvif_media_service_url(
         url,
+        address,
+        request.username.as_deref(),
+        request.password.as_deref(),
+    )
+    .await?;
+    let xml = onvif_soap_post(
+        media_url,
         request.username.as_deref(),
         request.password.as_deref(),
         &body,
@@ -366,12 +380,18 @@ pub async fn get_stream_uri(
     .await?;
     let uri = extract_local_element(&xml, "Uri")
         .map(|value| xml_unescape(&value))
-        .filter(|value| {
-            value.starts_with("rtsp://") || value.starts_with("rtsps://")
-        })
         .ok_or_else(|| {
-            ApiError::Unavailable("ONVIF device did not return a valid RTSP stream URI".into())
+            ApiError::Unavailable("ONVIF device did not return a stream URI".into())
         })?;
+    let stream_url = reqwest::Url::parse(&uri)
+        .map_err(|_| ApiError::Unavailable("ONVIF returned an invalid stream URI".into()))?;
+    if !matches!(stream_url.scheme(), "rtsp" | "rtsps")
+        || stream_url.host_str() != Some(&address.to_string())
+    {
+        return Err(ApiError::Unavailable(
+            "ONVIF returned an RTSP URI that does not point to the discovered device".into(),
+        ));
+    }
     Ok(Json(StreamUriResponse {
         host: address.to_string(),
         profile_token: request.profile_token,
@@ -447,6 +467,57 @@ async fn onvif_soap_post(
         .map_err(|_| ApiError::Unavailable("ONVIF response is not UTF-8 XML".into()))
 }
 
+
+async fn onvif_media_service_url(
+    device_url: reqwest::Url,
+    device_address: Ipv4Addr,
+    username: Option<&str>,
+    password: Option<&str>,
+) -> Result<reqwest::Url, ApiError> {
+    let capabilities = onvif_soap_post(
+        device_url.clone(),
+        username,
+        password,
+        r#"<tds:GetCapabilities><tds:Category>All</tds:Category></tds:GetCapabilities>"#,
+    )
+    .await?;
+    let media_xaddr = extract_media_xaddr(&capabilities).ok_or_else(|| {
+        ApiError::Unavailable("ONVIF device did not advertise a Media service XAddr".into())
+    })?;
+    let (media_url, media_address) = validate_onvif_xaddr(&media_xaddr)?;
+    if media_address != device_address {
+        return Err(ApiError::bad_request(
+            "ONVIF Media service must use the same local device address",
+        ));
+    }
+    Ok(media_url)
+}
+
+fn extract_media_xaddr(xml: &str) -> Option<String> {
+    let mut offset = 0;
+    while let Some(relative) = xml[offset..].find('<') {
+        let start = offset + relative;
+        let end = start + xml[start..].find('>')?;
+        let tag = &xml[start..=end];
+        if tag.starts_with("</") {
+            offset = end + 1;
+            continue;
+        }
+        let name = tag[1..]
+            .split(|character: char| character.is_whitespace() || character == '>')
+            .next()?;
+        if name.rsplit(':').next() == Some("Media") {
+            let closing = format!("</{name}>");
+            let body_start = end + 1;
+            let body_end = body_start + xml[body_start..].find(&closing)?;
+            return extract_local_element(&xml[body_start..body_end], "XAddr")
+                .map(|value| xml_unescape(&value));
+        }
+        offset = end + 1;
+    }
+    None
+}
+
 fn extract_profiles(xml: &str) -> Vec<OnvifProfile> {
     let mut profiles = Vec::new();
     let mut offset = 0;
@@ -465,13 +536,17 @@ fn extract_profiles(xml: &str) -> Vec<OnvifProfile> {
             continue;
         };
         let rest = &xml[end + 1..];
-        let close = rest.find("</").unwrap_or(rest.len());
+        let closing = format!("</{local}>");
+        let Some(close) = rest.find(&closing) else {
+            offset = end + 1;
+            continue;
+        };
         let name = extract_local_element(&rest[..close], "Name").map(|value| xml_unescape(&value));
         profiles.push(OnvifProfile {
             token: xml_unescape(&token),
             name,
         });
-        offset = end + 1 + close;
+        offset = end + 1 + close + closing.len();
         if offset >= xml.len() { break; }
     }
     profiles
