@@ -581,7 +581,12 @@
       var subnet = $("discovery-subnet").value.trim();
       var result = await api("/api/discovery/onvif", {
         method: "POST",
-        body: JSON.stringify({ subnet: subnet || null, timeout_ms: 3000 })
+        body: JSON.stringify({
+          interface: $("discovery-interface").value || null,
+          subnet: subnet || null,
+          additional_cidrs: parseNetworkList($("discovery-additional-cidrs").value),
+          timeout_ms: 5000
+        })
       });
       $("discovery-status").textContent = "Проверено за " + result.elapsed_ms + " мс. Найдено устройств: " + result.devices.length + ".";
       $("discovery-list").innerHTML = result.devices.map(function (device) {
@@ -778,7 +783,7 @@
     button.addEventListener("click", function () {
       Array.prototype.forEach.call(document.querySelectorAll(".tab"), function (b) { b.classList.toggle("active", b === button); });
       Array.prototype.forEach.call(document.querySelectorAll(".tab-page"), function (page) { page.hidden = page.id !== "tab-" + button.dataset.tab; });
-      if (button.dataset.tab === "network") loadNetwork().catch(function (error) { $("network-message").textContent = error.message || String(error); });
+      if (button.dataset.tab === "network" || button.dataset.tab === "discovery") loadNetwork().catch(function (error) { $("network-message").textContent = error.message || String(error); });
     });
   });
 }());
