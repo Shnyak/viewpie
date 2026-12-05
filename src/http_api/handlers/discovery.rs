@@ -470,7 +470,6 @@ async fn onvif_soap_post(
         .map_err(|_| ApiError::Unavailable("ONVIF response is not UTF-8 XML".into()))
 }
 
-
 async fn onvif_media_service_url(
     device_url: reqwest::Url,
     device_address: Ipv4Addr,
