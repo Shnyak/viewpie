@@ -35,6 +35,14 @@ pub fn router(state: AppState) -> Router {
             "/api/discovery/onvif/device-info",
             post(discovery::get_device_info),
         )
+        .route(
+            "/api/discovery/onvif/profiles",
+            post(discovery::get_media_profiles),
+        )
+        .route(
+            "/api/discovery/onvif/stream-uri",
+            post(discovery::get_stream_uri),
+        )
         // State control
         .route("/api/pause", post(control::pause))
         .route("/api/resume", post(control::resume))
