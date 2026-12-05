@@ -175,7 +175,7 @@ The Manager is served by the existing WallVision process. Its browser login uses
 On the Raspberry Pi the bootstrap token can be read locally by an administrator with:
 
 ```bash
-sudo sed -n -e 's/^WALLVISION_RESTART_TOKEN=//p' -e 's/^VIEWPIE_RESTART_TOKEN=//p' /etc/wallvision/restart.env
+sudo sed -n -e 's/^WALLVISION_RESTART_TOKEN=//p' /etc/wallvision/restart.env
 ```
 
 The Manager now supports camera add/edit/delete/test, masks RTSP user-info in API responses and preserves existing credentials when a masked URL is saved unchanged. Panel add/edit/delete/activate and a text-grid preview are available; the slot-to-camera mapping is edited as JSON. Screen boot policy, hardware decoder limit and debug overlay are also exposed.

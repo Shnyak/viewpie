@@ -1,8 +1,7 @@
 // This file contains modifications generated with assistance from Qwen AI
-// Original project: https://github.com/snoack/viewpie
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! viewpie entry point.
+//! WallVision entry point.
 //!
 //! Loads the YAML configuration, chooses a display backend (real KMS/DRM on
 //! Raspberry Pi, headless elsewhere), starts the embedded HTTP API on

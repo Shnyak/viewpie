@@ -1,7 +1,7 @@
 // This file contains modifications generated with assistance from Qwen AI
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Headless variant of viewpie: identical application logic (config,
+//! Headless variant of WallVision: identical application logic (config,
 //! panels, reference-counted pool, HTTP API) but with the in-memory
 //! display backend and no CEC. Used for integration testing and as a
 //! dry-run mode (`wallvision-headless /path/to/wallvision.yaml`).
