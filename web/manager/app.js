@@ -297,7 +297,9 @@
       return '<article class="list-item"><div><strong>' +
         escapeHtml(rule.ingress_interface + " · " + rule.protocol.toUpperCase() + "/" + rule.external_port) +
         '</strong><small>Источник: ' + escapeHtml(rule.source_cidr) + '</small><small>→ ' + escapeHtml(rule.destination_ip + ":" + rule.destination_port) +
-        ' через ' + escapeHtml(rule.egress_interface) + '</small></div>' +
+        ' через ' + escapeHtml(rule.egress_interface) + '</small><small>' +
+        (rule.confirmed ? "Подтверждено" : "Ожидает подтверждения · откат через 90 секунд") +
+        '</small></div>' +
         '<button type="button" class="secondary" data-forwarding-delete="' + escapeAttr(rule.id) + '">Отключить</button></article>';
     }).join("") || '<p class="muted">Переадресация отключена. Правил WallVision нет.</p>';
     var wifiDevices = configurable.filter(function (device) { return device.kind === "wifi"; });
@@ -539,6 +541,10 @@
     if (!window.confirm("Отключить выбранное правило переадресации?")) return;
     try {
       await api("/api/network/forwarding/" + encodeURIComponent(ruleId), { method: "DELETE" });
+      if ($("nat-confirm-rule-id").value === ruleId) {
+        $("network-forwarding-confirmation").hidden = true;
+        $("nat-confirm-token").value = "";
+      }
       await loadNetwork();
       toast("Правило DNAT отключено.");
     } catch (error) { toast(error.message || String(error), true); }
