@@ -406,9 +406,9 @@ pub async fn require_api_token(request: Request<Body>, next: Next) -> Response {
 #[cfg(test)]
 mod tests {
     use super::{
-        camera_write_route, constant_time_eq, hex_decode, hex_encode, origin_is_same_origin,
-        make_session, public_auth_route, public_manager_asset, same_origin_browser_request,
-        valid_session, clear_session,
+        camera_write_route, clear_session, constant_time_eq, hex_decode, hex_encode, make_session,
+        origin_is_same_origin, public_auth_route, public_manager_asset,
+        same_origin_browser_request, valid_session,
     };
     use axum::http::{HeaderMap, HeaderValue, Method};
 
