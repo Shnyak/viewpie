@@ -1111,8 +1111,8 @@
           try {
             var parsedXaddr = new URL(xaddr);
             nvrHost = parsedXaddr.hostname;
-            nvrPort = parsedXaddr.port ? Number(parsedXaddr.port) : 80;
-            if (parsedXaddr.protocol === "https:" && !parsedXaddr.port) nvrPort = 80;
+            nvrPort = parsedXaddr.protocol === "https:" ? 80
+              : (parsedXaddr.port ? Number(parsedXaddr.port) : 80);
           } catch (_) {}
         }
         return '<article class="list-item"><div><strong>' + escapeHtml(device.host) + '</strong><small>' +
@@ -1233,7 +1233,7 @@
             });
             var xaddrUrl = new URL(infoButton.dataset.xaddr);
             $("nvr-host").value = xaddrUrl.hostname;
-            $("nvr-http-port").value = xaddrUrl.protocol === "https:" && !xaddrUrl.port
+            $("nvr-http-port").value = xaddrUrl.protocol === "https:"
               ? "80" : (xaddrUrl.port || "80");
             var detectedVendor = String(info.manufacturer || "").toLowerCase();
             if (detectedVendor.indexOf("hikvision") >= 0) {
@@ -1263,15 +1263,15 @@
     } finally { button.disabled = false; }
   });
 
-  Array.prototype.forEach.call(document.querySelectorAll(".nvr-use-device"), function (nvrButton) {
-    nvrButton.addEventListener("click", function () {
-      $("nvr-host").value = nvrButton.dataset.host || "";
-      $("nvr-http-port").value = nvrButton.dataset.port || "80";
-      $("nvr-username").value = $("discovery-username").value.trim();
-      $("nvr-password").value = $("discovery-password").value;
-      $("nvr-status").textContent = "Адрес ONVIF-устройства перенесён. Проверьте HTTP-порт и выполните поиск каналов.";
-      $("nvr-host").scrollIntoView({ behavior: "smooth", block: "center" });
-    });
+  document.addEventListener("click", function (event) {
+    var nvrButton = event.target.closest(".nvr-use-device");
+    if (!nvrButton) return;
+    $("nvr-host").value = nvrButton.dataset.host || "";
+    $("nvr-http-port").value = nvrButton.dataset.port || "80";
+    $("nvr-username").value = $("discovery-username").value.trim();
+    $("nvr-password").value = $("discovery-password").value;
+    $("nvr-status").textContent = "Адрес ONVIF-устройства перенесён. Проверьте HTTP-порт и выполните поиск каналов.";
+    $("nvr-host").scrollIntoView({ behavior: "smooth", block: "center" });
   });
 
   var buildNvrRtspUrl = function (streamPath) {
