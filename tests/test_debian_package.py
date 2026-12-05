@@ -13,6 +13,8 @@ class DebianIdentityTests(unittest.TestCase):
         control = self.read("debian/control")
         self.assertIn("Source: wallvision", control)
         self.assertIn("Package: wallvision", control)
+        self.assertIn("iproute2", control)
+        self.assertIn("Recommends: network-manager", control)
         legacy_identity = "view" + "pie"
         self.assertNotIn(legacy_identity, control.lower())
 

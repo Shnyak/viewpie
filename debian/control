@@ -36,7 +36,8 @@ Depends: ${shlibs:Depends},
          adduser,
          fonts-dejavu-core,
          ffmpeg,
-         python3
+         python3,
+         iproute2
 Recommends: network-manager
 Suggests: nftables
 Description: WallVision camera wall for Raspberry Pi, on one atomic KMS commit
