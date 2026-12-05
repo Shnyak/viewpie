@@ -26,29 +26,34 @@ jobs:
       # links nothing of: the drm crate speaks to the kernel by ioctl.
       - name: Install what the crate builds against
         run: |
-          # Select a mirror reachable from this runner. The default Azure
-          # mirror and archive.ubuntu.com were both unreachable in recent runs.
-          MIRROR=""
-          for candidate in \
-            https://mirrors.edge.kernel.org/ubuntu \
+          # Try mirrors through the full package download, not just InRelease.
+          # GitHub-hosted runners sometimes reach a mirror's metadata but time
+          # out fetching .deb files. Move to the next mirror on any failure.
+          for MIRROR in \
             https://ubuntu.osuosl.org/ubuntu \
-            https://mirror.math.princeton.edu/pub/ubuntu; do
-            if curl -fsSI --connect-timeout 5 --max-time 12 \
-              "$candidate/dists/noble/InRelease" >/dev/null; then
-              MIRROR="$candidate"
-              break
+            https://mirror.math.princeton.edu/pub/ubuntu \
+            https://mirrors.edge.kernel.org/ubuntu; do
+            echo "Trying Ubuntu mirror: $MIRROR"
+            echo "$MIRROR" | sudo tee /etc/apt/apt-mirrors.txt >/dev/null
+            if sudo apt-get update \
+              -o Acquire::ForceIPv4=true \
+              -o Acquire::Retries=2 \
+              -o Acquire::http::Timeout=20 \
+              -o Acquire::https::Timeout=20; then
+              if sudo apt-get install -y --no-install-recommends \
+                -o Acquire::ForceIPv4=true \
+                -o Acquire::Retries=3 \
+                -o Acquire::http::Timeout=20 \
+                -o Acquire::https::Timeout=20 \
+                pkg-config libavcodec-dev libavformat-dev libavutil-dev \
+                libclang-dev libssl-dev clang; then
+                exit 0
+              fi
             fi
+            echo "Mirror failed; trying the next one." >&2
           done
-          if [ -z "$MIRROR" ]; then
-            echo "No reachable Ubuntu package mirror found" >&2
-            exit 1
-          fi
-          echo "Using Ubuntu mirror: $MIRROR"
-          echo "$MIRROR" | sudo tee /etc/apt/apt-mirrors.txt >/dev/null
-          sudo apt-get update -o Acquire::Retries=2 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30
-          sudo apt-get install -y --no-install-recommends \
-            pkg-config libavcodec-dev libavformat-dev libavutil-dev \
-            libclang-dev libssl-dev clang
+          echo "Could not install build dependencies from any Ubuntu mirror" >&2
+          exit 1
       - name: Validate the package installer helper
         run: |
           python3 -m py_compile debian/wallvision-update-helper.py debian/wallvision-network-helper.py
