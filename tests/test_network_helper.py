@@ -142,6 +142,7 @@ class NetworkBrokerTests(unittest.TestCase):
         profile["candidate_uuid"] = "11111111-2222-3333-4444-555555555555"
         keyfile = helper.build_keyfile(profile)
         self.assertIn("key-mgmt=sae", keyfile)
+        self.assertIn("pmf=3", keyfile)
         self.assertIn("psk=sae-password", keyfile)
 
     def test_stale_adapter_mac_is_rejected_before_profile_write(self):
@@ -253,6 +254,14 @@ class NetworkBrokerTests(unittest.TestCase):
             self.assertEqual(sysctl.read_text(encoding="ascii"), "0\n")
             self.assertFalse(state_path.exists())
             self.assertFalse(any("flush" in call.args[0] for call in run.call_args_list))
+
+    def test_remove_all_forwarding_uses_individual_rule_deletion(self):
+        with patch.object(helper, "read_forwarding_state", return_value={
+            "rules": [{"id": "a" * 32}, {"id": "b" * 32}]
+        }), patch.object(helper, "delete_forwarding") as delete:
+            result = helper.remove_all_forwarding()
+        self.assertEqual(result["removed"], 2)
+        self.assertEqual(delete.call_count, 2)
 
     def test_active_saved_profile_cannot_be_deleted(self):
         with patch.object(helper, "owned_profile", return_value={"uuid": "11111111-2222-3333-4444-555555555555", "active": True}), patch.object(helper, "run_exec") as run:

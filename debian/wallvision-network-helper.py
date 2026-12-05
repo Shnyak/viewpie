@@ -350,6 +350,7 @@ def build_keyfile(profile):
             lines.extend([
                 "[wifi-security]",
                 "key-mgmt=" + ("sae" if profile["security"] == "sae" else "wpa-psk"),
+                *(["pmf=3"] if profile["security"] == "sae" else []),
                 "psk=" + keyfile_escape(profile["password"]),
             ])
     lines.extend(ip_keyfile_section("ipv4", profile["ipv4"]))
@@ -846,6 +847,15 @@ def restore_forwarding():
     return {"restored": restored}
 
 
+def remove_all_forwarding():
+    state = read_forwarding_state()
+    removed = 0
+    for rule in list(state["rules"]):
+        delete_forwarding({"op": "delete_forwarding", "rule_id": rule["id"]})
+        removed += 1
+    return {"removed": removed}
+
+
 def dispatch(request):
     operation = request.get("op")
     if operation == "apply_profile":
@@ -900,6 +910,9 @@ def main():
         return 0
     if sys.argv[1:] == ["--restore-forwarding"]:
         restore_forwarding()
+        return 0
+    if sys.argv[1:] == ["--remove-forwarding"]:
+        remove_all_forwarding()
         return 0
     server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM, fileno=os.dup(3))
     connection, _address = server.accept()
