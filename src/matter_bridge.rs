@@ -166,10 +166,7 @@ impl MatterCoreAdapter {
     }
 }
 
-fn ensure_panel_can_be_disabled(
-    panel_id: &str,
-    active_panel: &str,
-) -> Result<(), BridgeError> {
+fn ensure_panel_can_be_disabled(panel_id: &str, active_panel: &str) -> Result<(), BridgeError> {
     if panel_id == active_panel {
         Err(BridgeError::ActivePanelCannotBeDisabled)
     } else {
