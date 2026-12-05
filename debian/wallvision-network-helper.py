@@ -681,13 +681,9 @@ def nft_rule_handle(chain, comment):
 
 
 def delete_nft_rule(chain, comment):
-    try:
-        handle = nft_rule_handle(chain, comment)
-        if handle:
-            run_exec([NFT, "delete", "rule", "ip", "wallvision", chain, "handle", handle], timeout=10, check=False)
-    except BrokerError:
-        # Cleanup must not prevent restoration of the previous sysctl value.
-        return
+    handle = nft_rule_handle(chain, comment)
+    if handle:
+        run_exec([NFT, "delete", "rule", "ip", "wallvision", chain, "handle", handle], timeout=10, check=False)
 
 
 def add_nft_prerouting_rule(rule):
@@ -731,6 +727,7 @@ def add_forwarding(request):
         raise BrokerError("selected egress adapter is not the active route to the destination")
 
     state = read_forwarding_state()
+    had_rules = bool(state["rules"])
     for existing in state["rules"]:
         if (
             existing["ingress_interface"] == config["ingress_interface"]
@@ -755,9 +752,12 @@ def add_forwarding(request):
         atomic_json(FORWARDING_STATE_PATH, state)
     except Exception as error:
         tag = forwarding_comment(rule["id"])
-        delete_nft_rule("prerouting", tag)
-        delete_nft_rule("forward", tag)
-        if not state["rules"] and changed and original == "0":
+        try:
+            delete_nft_rule("prerouting", tag)
+            delete_nft_rule("forward", tag)
+        except BrokerError:
+            pass
+        if not had_rules and changed and original == "0":
             try:
                 set_ip_forward("0")
             except BrokerError:
