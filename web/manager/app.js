@@ -21,14 +21,31 @@
     window.setTimeout(function () { $("toast").className = "toast"; }, 3500);
   };
   var showError = function (id, error) { $(id).textContent = error.message || String(error); };
-  var connect = async function (candidate) {
-    token = candidate;
+  var connect = async function () {
+    token = "";
     await api("/api/status");
     $("login").hidden = true;
     $("manager").hidden = false;
     $("connection").textContent = "Подключено";
     $("connection").classList.add("online");
     await refreshAll();
+  };
+  var initializeAuth = async function () {
+    try {
+      var response = await fetch("/api/auth/status", { credentials: "same-origin" });
+      var status = await response.json();
+      $("token").hidden = !!status.configured;
+      $("bootstrap-label").hidden = !!status.configured;
+      $("token").required = !status.configured;
+      $("auth-title").textContent = status.configured ? "Вход в WallVision" : "Первичная настройка WallVision";
+      $("auth-description").textContent = status.configured
+        ? "Введите мастер-пароль. Сессия будет действовать 12 часов."
+        : "Создайте мастер-пароль. Для первичной настройки потребуется одноразовый токен службы.";
+      $("auth-submit").textContent = status.configured ? "Войти" : "Создать мастер-пароль";
+      if (document.cookie.indexOf("wallvision_session=") >= 0) await connect();
+    } catch (error) {
+      showError("login-error", error);
+    }
   };
   var refreshAll = async function () {
     await Promise.all([loadStatus(), loadCameras(), loadPanels(), loadSettings()]);
@@ -179,11 +196,29 @@
   $("login-form").addEventListener("submit", async function (event) {
     event.preventDefault();
     $("login-error").textContent = "";
-    try { await connect($("token").value.trim()); $("token").value = ""; }
-    catch (error) { token = ""; showError("login-error", error); }
+    var password = $("master-password").value;
+    var configured = $("token").hidden;
+    try {
+      var headers = { "Content-Type": "application/json" };
+      var path = configured ? "/api/auth/login" : "/api/auth/setup";
+      if (!configured) headers.Authorization = "Bearer " + $("token").value.trim();
+      var response = await fetch(path, {
+        method: "POST", credentials: "same-origin", headers: headers,
+        body: JSON.stringify({ password: password })
+      });
+      var result = await response.json();
+      if (!response.ok) throw new Error(result.error || result.message || ("HTTP " + response.status));
+      $("master-password").value = "";
+      $("token").value = "";
+      await connect();
+    } catch (error) { token = ""; showError("login-error", error); }
   });
   $("refresh").addEventListener("click", function () { refreshAll().then(function () { toast("Данные обновлены."); }).catch(function (e) { toast(e.message, true); }); });
-  $("logout").addEventListener("click", function () { token = ""; $("manager").hidden = true; $("login").hidden = false; $("connection").textContent = "Не подключено"; $("connection").classList.remove("online"); });
+  $("logout").addEventListener("click", async function () {
+    try { await fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" }); } catch (_) {}
+    token = ""; $("manager").hidden = true; $("login").hidden = false;
+    $("connection").textContent = "Не подключено"; $("connection").classList.remove("online");
+  });
   $("camera-add-toggle").addEventListener("click", function () {
     editingCamera = null;
     $("camera-form").reset();
@@ -258,6 +293,7 @@
       await loadPanels(); await loadStatus(); toast("Панель сохранена.");
     } catch (error) { $("panel-error").textContent = error.message || String(error); }
   });
+  initializeAuth();
   Array.prototype.forEach.call(document.querySelectorAll(".tab"), function (button) {
     button.addEventListener("click", function () {
       Array.prototype.forEach.call(document.querySelectorAll(".tab"), function (b) { b.classList.toggle("active", b === button); });
