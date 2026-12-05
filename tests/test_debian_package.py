@@ -30,6 +30,27 @@ class DebianIdentityTests(unittest.TestCase):
         legacy_identity = "view" + "pie"
         self.assertNotIn(legacy_identity, socket.lower())
 
+    def test_clean_install_has_no_legacy_or_container_artifacts(self):
+        legacy_identity = "view" + "pie"
+        for path in (
+            "debian/wallvision.service", "debian/wallvision-update.socket",
+            "debian/wallvision-network.socket", "debian/wallvision-network.service",
+            "debian/wallvision-network-restore.service", "debian/wallvision-update-helper.py",
+            "README.md", "debian/changelog", "AI_GENERATED.md",
+        ):
+            self.assertNotIn(legacy_identity, self.read(path).lower())
+        for path in (
+            "Dockerfile", "Dockerfile.build", "compose.yaml",
+            "scripts/build-image.sh", "scripts/bootstrap-update.sh",
+            "debian/migrate-paths.py", "tests/test_path_migration.py",
+        ):
+            self.assertFalse((ROOT / path).exists(), path)
+
+    def test_ci_package_builds_are_manual_only(self):
+        workflow = self.read(".github/workflows/ci.yml")
+        self.assertIn("inputs.build_packages == true", workflow)
+        self.assertIn("workflow_dispatch:", workflow)
+
     def test_postinst_creates_only_wallvision_system_account(self):
         postinst = self.read("debian/postinst")
         self.assertIn("WV_USER=wallvision", postinst)

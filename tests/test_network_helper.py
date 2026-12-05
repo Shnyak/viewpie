@@ -255,6 +255,18 @@ class NetworkBrokerTests(unittest.TestCase):
             self.assertFalse(state_path.exists())
             self.assertFalse(any("flush" in call.args[0] for call in run.call_args_list))
 
+    def test_remove_all_network_state_rolls_back_pending_transactions(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            transaction_id = "d" * 32
+            (root / (transaction_id + ".json")).write_text("{}", encoding="utf-8")
+            (root / "forwarding.json").write_text("{}", encoding="utf-8")
+            with patch.object(helper, "STATE_DIR", root), \
+                 patch.object(helper, "rollback_transaction") as rollback, \
+                 patch.object(helper, "remove_all_forwarding", return_value={"removed": 0}):
+                helper.remove_all_network_state()
+            rollback.assert_called_once_with(transaction_id)
+
     def test_remove_all_forwarding_uses_individual_rule_deletion(self):
         with patch.object(helper, "read_forwarding_state", return_value={
             "rules": [{"id": "a" * 32}, {"id": "b" * 32}]
