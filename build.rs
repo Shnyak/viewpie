@@ -22,8 +22,10 @@ fn main() {
     let mut builder = bindgen::Builder::default()
         .header("src/native/wrapper.h")
         .allowlist_type("AV.*")
+        .allowlist_type("cec_.*")
         .allowlist_function("av.*")
         .allowlist_var("AV.*")
+        .allowlist_var("CEC_.*")
         .layout_tests(false)
         .generate_comments(false)
         .parse_callbacks(Box::new(bindgen::CargoCallbacks::new()));
