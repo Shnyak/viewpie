@@ -410,8 +410,8 @@ mod tests {
         origin_is_same_origin, public_auth_route, public_manager_asset,
         same_origin_browser_request, valid_session, SESSIONS,
     };
-    use std::time::{Duration, Instant};
     use axum::http::{HeaderMap, HeaderValue, Method};
+    use std::time::{Duration, Instant};
 
     #[test]
     fn bearer_token_comparison_is_exact() {
