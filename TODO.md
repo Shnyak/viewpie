@@ -11,7 +11,7 @@
 - Не использовать Docker. Не менять работающие устройства и сеть без отдельного разрешения.
 - PR #68 остаётся Draft; merge/release без явного согласования не выполнять.
 
-## Текущий статус (сверено 2026-12-05T15:00:00Z)
+## Текущий статус (сверено 2026-12-05T11:11:18Z)
 - Основной репозиторий: [Shnyak/wallvision](https://github.com/Shnyak/wallvision), ветка `feature/web-manager-matter`.
 - Основной PR: [#68](https://github.com/Shnyak/wallvision/pull/68), открыт, Draft, не слит.
 - Последний функциональный HEAD: [fcd93663](https://github.com/Shnyak/wallvision/commit/fcd93663b9709abcf5a44bcab2b1dd724d7bddaf). PR #68 остаётся Draft и не слит.
@@ -134,4 +134,4 @@
 
 2026-12-05T10:50:47Z — DONE — синхронизирован верхний статус TODO с фактическим PR/CI; зафиксированы частичные реализации Web Manager, ONVIF, auth, NetworkManager, Matter и Monitor без ложного закрытия незавершённых задач — проверены GitHub PR metadata, CI job conclusions и связанные Issues. Документационный commit: [e65b0072](https://github.com/Shnyak/wallvision/commit/e65b0072c5c708fda7ee1613b180a7849d4baf83); CI для него запущен. Аппаратная проверка не проводилась.
 
-2026-12-05T15:00:00Z — DONE — добавлены unit-тесты валидации имени сетевого интерфейса и выбора точного Wi-Fi адаптера; исправлен статус USB inventory в TODO — commit будет указан после фиксации — CI для родительского commit `fcd93663` подтвердил Rust tests, native pipeline, renderer, fmt, clippy и все package targets; аппаратная проверка не проводилась.
+2026-12-05T11:11:18Z — DONE — добавлены unit-тесты валидации имени сетевого интерфейса и выбора точного Wi-Fi адаптера; исправлен статус USB inventory в TODO — commit будет указан после фиксации — CI для родительского commit `fcd93663` подтвердил Rust tests, native pipeline, renderer, fmt, clippy и все package targets; аппаратная проверка не проводилась.
