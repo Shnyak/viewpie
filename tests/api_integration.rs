@@ -90,6 +90,8 @@ defaults:
 #[derive(Debug)]
 struct Reply {
     status: u16,
+    headers: std::collections::HashMap<String, String>,
+    raw_body: Vec<u8>,
     body: String,
 }
 
@@ -143,17 +145,24 @@ fn request_with_token(method: &str, path: &str, body: Option<&str>, token: Optio
         .unwrap_or("0")
         .parse()
         .unwrap();
+    let mut headers = std::collections::HashMap::new();
     loop {
         let mut line = String::new();
         if reader.read_line(&mut line).unwrap() == 0 || line.trim().is_empty() {
             break;
         }
+        if let Some((name, value)) = line.split_once(':') {
+            headers.insert(name.trim().to_ascii_lowercase(), value.trim().to_string());
+        }
     }
-    let mut body_buf = Vec::new();
-    let _ = reader.read_to_end(&mut body_buf);
+    let mut raw_body = Vec::new();
+    let _ = reader.read_to_end(&mut raw_body);
+    let body = String::from_utf8_lossy(&raw_body).into_owned();
     Reply {
         status,
-        body: String::from_utf8_lossy(&body_buf).into_owned(),
+        headers,
+        raw_body,
+        body,
     }
 }
 
@@ -581,6 +590,101 @@ fn t09_reload() {
     assert_eq!(r.status, 200, "reload failed: {}", r.body);
     let r = request("GET", "/api/status", None);
     assert_eq!(r.status, 200);
+}
+
+
+#[test]
+fn t10_backup_export_restore_is_encrypted_non_cacheable_and_atomic_on_failure() {
+    use openssl::base64::encode_block;
+
+    let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    start_server();
+
+    let passphrase = "correct horse battery staple";
+    let export_body = serde_json::json!({"passphrase": passphrase}).to_string();
+    let export = request("POST", "/api/backup/export", Some(&export_body));
+    assert_eq!(export.status, 200, "export failed: {}", export.body);
+    assert_eq!(
+        export.headers.get("cache-control").map(String::as_str),
+        Some("no-store, private")
+    );
+    assert_eq!(
+        export.headers.get("pragma").map(String::as_str),
+        Some("no-cache")
+    );
+    assert_eq!(
+        export.headers.get("content-type").map(String::as_str),
+        Some("application/octet-stream")
+    );
+    assert!(
+        export.headers
+            .get("content-disposition")
+            .is_some_and(|value| value.contains("wallvision-backup.wvb"))
+    );
+    assert!(!export.raw_body.is_empty());
+
+    // An unauthenticated browser/API client cannot export the private config.
+    let unauthenticated = request_without_token("POST", "/api/backup/export", Some(&export_body));
+    assert_eq!(unauthenticated.status, 401);
+
+    // A failed restore must not replace the current config.
+    let create = request(
+        "POST",
+        "/api/cameras",
+        Some(r#"{"name":"backup_temp","url":"rtsp://127.0.0.1:1/temp"}"#),
+    );
+    assert_eq!(create.status, 201, "temporary camera create failed: {}", create.body);
+
+    let encoded = encode_block(&export.raw_body);
+    let wrong_passphrase = serde_json::json!({
+        "passphrase": "this is the wrong passphrase",
+        "backup_base64": encoded
+    })
+    .to_string();
+    let rejected = request("POST", "/api/backup/restore", Some(&wrong_passphrase));
+    assert_ne!(rejected.status, 200, "restore unexpectedly accepted a wrong passphrase");
+
+    let mut damaged = export.raw_body.clone();
+    let last = damaged.len() - 1;
+    damaged[last] ^= 0x80;
+    let damaged_body = serde_json::json!({
+        "passphrase": passphrase,
+        "backup_base64": encode_block(&damaged)
+    })
+    .to_string();
+    let rejected = request("POST", "/api/backup/restore", Some(&damaged_body));
+    assert_ne!(rejected.status, 200, "restore unexpectedly accepted a damaged archive");
+
+    let config_path = std::env::temp_dir()
+        .join(format!("wallvision-it-{}.yaml", std::process::id()));
+    let persisted = std::fs::read_to_string(&config_path).expect("read current config after failed restore");
+    let persisted: serde_yaml::Value = serde_yaml::from_str(&persisted).unwrap();
+    assert!(persisted["feeds"].get("backup_temp").is_some());
+
+    // Restore the original snapshot and inspect the persisted config, which is
+    // deliberately re-encrypted with this device's own credential-vault key.
+    let restore_body = serde_json::json!({
+        "passphrase": passphrase,
+        "backup_base64": encode_block(&export.raw_body)
+    })
+    .to_string();
+    let restored = request("POST", "/api/backup/restore", Some(&restore_body));
+    assert_eq!(restored.status, 200, "restore failed: {}", restored.body);
+    assert_eq!(restored.json()["ok"], true);
+    assert_eq!(restored.json()["restart_required"], true);
+    assert_eq!(
+        restored.headers.get("cache-control").map(String::as_str),
+        Some("no-store, private")
+    );
+    assert_eq!(
+        restored.headers.get("pragma").map(String::as_str),
+        Some("no-cache")
+    );
+
+    let persisted = std::fs::read_to_string(&config_path).expect("read restored config");
+    let persisted: serde_yaml::Value = serde_yaml::from_str(&persisted).unwrap();
+    assert!(persisted["feeds"].get("backup_temp").is_none());
+    assert!(persisted["feeds"].get("yard").is_some());
 }
 
 #[test]
