@@ -86,6 +86,10 @@
       ["CPU", s.cpu_load_percent == null ? "—" : Math.round(s.cpu_load_percent) + "%"],
       ["Load average", s.load_average_1m == null ? "—" : Number(s.load_average_1m).toFixed(2)],
       ["Температура", s.cpu_temp_c == null ? "—" : s.cpu_temp_c.toFixed(1) + " °C"],
+      ["Свободная RAM", s.memory_available_bytes == null || s.memory_total_bytes == null ? "—" :
+        (s.memory_available_bytes / 1048576).toFixed(0) + " / " + (s.memory_total_bytes / 1048576).toFixed(0) + " MB"],
+      ["Свободно на /", s.root_storage_available_bytes == null || s.root_storage_total_bytes == null ? "—" :
+        (s.root_storage_available_bytes / 1073741824).toFixed(2) + " / " + (s.root_storage_total_bytes / 1073741824).toFixed(2) + " GB"],
       ["Время работы", s.uptime]
     ];
     $("status-grid").innerHTML = items.map(function (item) {
