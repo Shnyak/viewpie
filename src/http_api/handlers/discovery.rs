@@ -138,7 +138,6 @@ pub async fn discover_onvif(
     }))
 }
 
-
 #[derive(Debug, Deserialize)]
 pub struct DeviceInfoRequest {
     /// ONVIF XAddr returned by WS-Discovery. Only literal private IPv4 targets are accepted.
@@ -172,7 +171,9 @@ pub async fn get_device_info(
     if request.username.as_deref().is_some_and(str::is_empty)
         || (request.username.is_none() && request.password.is_some())
     {
-        return Err(ApiError::bad_request("provide a non-empty username when supplying ONVIF credentials"));
+        return Err(ApiError::bad_request(
+            "provide a non-empty username when supplying ONVIF credentials",
+        ));
     }
     let url = reqwest::Url::parse(&request.xaddr)
         .map_err(|_| ApiError::bad_request("invalid ONVIF XAddr"))?;
@@ -181,7 +182,9 @@ pub async fn get_device_info(
         || url.password().is_some()
         || url.fragment().is_some()
     {
-        return Err(ApiError::bad_request("ONVIF XAddr must be an HTTP(S) URL without embedded credentials or fragment"));
+        return Err(ApiError::bad_request(
+            "ONVIF XAddr must be an HTTP(S) URL without embedded credentials or fragment",
+        ));
     }
     let host = url
         .host_str()
@@ -190,7 +193,9 @@ pub async fn get_device_info(
         .parse::<Ipv4Addr>()
         .map_err(|_| ApiError::bad_request("ONVIF XAddr must use a literal IPv4 address"))?;
     if !(address.is_private() || address.is_link_local()) || address.is_loopback() {
-        return Err(ApiError::bad_request("ONVIF target must be on a private or link-local IPv4 network"));
+        return Err(ApiError::bad_request(
+            "ONVIF target must be on a private or link-local IPv4 network",
+        ));
     }
 
     let client = reqwest::Client::builder()
@@ -211,22 +216,34 @@ pub async fn get_device_info(
     if let Some(username) = request.username.as_deref() {
         call = call.basic_auth(username, request.password.as_deref());
     }
-    let response = call
-        .send()
-        .await
-        .map_err(|_| ApiError::Unavailable("ONVIF device did not answer the information request; check credentials and endpoint".into()))?;
+    let response = call.send().await.map_err(|_| {
+        ApiError::Unavailable(
+            "ONVIF device did not answer the information request; check credentials and endpoint"
+                .into(),
+        )
+    })?;
     if !response.status().is_success() {
-        return Err(ApiError::Unavailable(format!("ONVIF device returned HTTP {}", response.status())));
+        return Err(ApiError::Unavailable(format!(
+            "ONVIF device returned HTTP {}",
+            response.status()
+        )));
     }
-    if response.content_length().is_some_and(|length| length > 65_536) {
-        return Err(ApiError::Unavailable("ONVIF response exceeds 64 KiB".into()));
+    if response
+        .content_length()
+        .is_some_and(|length| length > 65_536)
+    {
+        return Err(ApiError::Unavailable(
+            "ONVIF response exceeds 64 KiB".into(),
+        ));
     }
     let bytes = response
         .bytes()
         .await
         .map_err(|_| ApiError::Unavailable("could not read ONVIF response".into()))?;
     if bytes.len() > 65_536 {
-        return Err(ApiError::Unavailable("ONVIF response exceeds 64 KiB".into()));
+        return Err(ApiError::Unavailable(
+            "ONVIF response exceeds 64 KiB".into(),
+        ));
     }
     let xml = std::str::from_utf8(&bytes)
         .map_err(|_| ApiError::Unavailable("ONVIF response is not UTF-8 XML".into()))?;
