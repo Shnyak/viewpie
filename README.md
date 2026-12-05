@@ -1,5 +1,7 @@
 # WallVision — camera wall for Raspberry Pi
 
+> **План работ и актуальный статус:** [TODO.md](TODO.md) — единый список задач и журнал завершения с датой/временем UTC, commit/PR и результатами проверок.
+
 > **⚠️ Это форк оригинального проекта**
 >
 > **Оригинал:** [snoack/viewpie](https://github.com/snoack/viewpie)
