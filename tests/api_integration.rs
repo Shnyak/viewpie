@@ -226,8 +226,8 @@ fn start_server() {
         let log = std::fs::File::create(&log_path).unwrap();
         let child = Command::new(bin_path())
             .arg(&cfg_path)
-            .env("wallvision_API_BIND", server_addr())
-            .env("wallvision_RESTART_TOKEN", API_TOKEN)
+            .env("WALLVISION_API_BIND", server_addr())
+            .env("WALLVISION_RESTART_TOKEN", API_TOKEN)
             .env("RUST_LOG", "warn")
             .stdout(Stdio::from(log.try_clone().unwrap()))
             .stderr(Stdio::from(log))
