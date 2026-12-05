@@ -1212,8 +1212,8 @@
   });
   var validatePanelPayload = function (payload) {
     if (!Array.isArray(payload.viewports)) throw new Error("Слоты должны быть JSON-массивом.");
-    var rows = payload.layout.split(/\\r?\\n/).map(function (line) {
-      return line.trim().split(/\\s+/).filter(Boolean);
+    var rows = payload.layout.split(/\r?\n/).map(function (line) {
+      return line.trim().split(/\s+/).filter(Boolean);
     }).filter(function (row) { return row.length; });
     if (rows.length < 1 || rows.length > 16) throw new Error("Сетка должна содержать от 1 до 16 строк.");
     var width = rows[0].length;
