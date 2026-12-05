@@ -156,7 +156,7 @@ def keyfile_escape(value):
 def validate_ip_settings(settings, family):
     if settings is None:
         settings = {"method": "auto"}
-    validate_keys(settings, ("method",), ("addresses", "gateway", "dns", "route_metric"))
+    validate_keys(settings, ("method",), ("addresses", "gateway", "dns", "route_metric", "routes"))
     method = settings["method"]
     allowed_methods = ("auto", "manual", "disabled") if family == 4 else ("auto", "manual", "ignore")
     if method not in allowed_methods:
@@ -197,13 +197,34 @@ def validate_ip_settings(settings, family):
         if parsed_gateway.version != family:
             raise BrokerError("gateway family does not match IP settings")
         gateway = str(parsed_gateway)
+    routes = settings.get("routes", [])
+    if not isinstance(routes, list) or len(routes) > 32:
+        raise BrokerError("invalid static route list")
+    parsed_routes = []
+    for route in routes:
+        validate_keys(route, ("destination", "next_hop"), ("metric",))
+        try:
+            destination = ipaddress.ip_network(route["destination"], strict=False)
+            next_hop = ipaddress.ip_address(route["next_hop"])
+        except (ValueError, TypeError) as error:
+            raise BrokerError("invalid static route") from error
+        if destination.version != family or next_hop.version != family:
+            raise BrokerError("static route address family does not match IP settings")
+        route_metric = route.get("metric", 100)
+        if not isinstance(route_metric, int) or isinstance(route_metric, bool) or not 0 <= route_metric <= 65535:
+            raise BrokerError("invalid static route metric")
+        parsed_routes.append({
+            "destination": str(destination), "next_hop": str(next_hop), "metric": route_metric,
+        })
     if method == "manual" and not parsed_addresses:
         raise BrokerError("manual IP mode requires at least one address")
+    if method in ("disabled", "ignore") and parsed_routes:
+        raise BrokerError("static routes require an enabled IP family")
     if method != "manual" and (parsed_addresses or gateway or parsed_dns):
         raise BrokerError("addresses, gateway and DNS require manual IP mode")
     return {
         "method": method, "addresses": parsed_addresses, "gateway": gateway,
-        "dns": parsed_dns, "route_metric": metric,
+        "dns": parsed_dns, "route_metric": metric, "routes": parsed_routes,
     }
 
 
@@ -286,6 +307,11 @@ def ip_keyfile_section(name, settings):
             lines.append("gateway=" + settings["gateway"])
         if settings["dns"]:
             lines.append("dns=" + ";".join(settings["dns"]) + ";")
+    for index, route in enumerate(settings["routes"], 1):
+        lines.append(
+            "route" + str(index) + "=" + route["destination"] + "," +
+            route["next_hop"] + "," + str(route["metric"])
+        )
     return lines
 
 
