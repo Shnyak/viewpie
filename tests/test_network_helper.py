@@ -228,6 +228,33 @@ class NetworkBrokerTests(unittest.TestCase):
         with patch.object(helper, "run_exec", return_value='comment "other-service" # handle 12'):
             self.assertIsNone(helper.nft_rule_handle("prerouting", comment))
 
+    def test_forwarding_confirmation_uses_hash_and_stops_timer(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            state_path = Path(temporary) / "forwarding.json"
+            rule_id = "e" * 32
+            token = "single-use-forwarding-token"
+            rule = {"id": rule_id, "confirmed": False, "token_sha256": hashlib.sha256(token.encode("ascii")).hexdigest()}
+            helper.atomic_json(state_path, {
+                "ip_forward_original": "1", "ip_forward_changed": False, "rules": [rule]
+            })
+            with patch.object(helper, "FORWARDING_STATE_PATH", state_path), patch.object(helper, "run_exec") as run:
+                result = helper.confirm_forwarding({"op": "confirm_forwarding", "rule_id": rule_id, "token": token})
+            state = json.loads(state_path.read_text(encoding="utf-8"))
+            self.assertTrue(result["confirmed"])
+            self.assertTrue(state["rules"][0]["confirmed"])
+            self.assertNotIn("token_sha256", state["rules"][0])
+            self.assertTrue(any(call.args[0][1] == "stop" for call in run.call_args_list))
+
+    def test_pending_forwarding_rolls_back_without_stopping_its_firing_timer(self):
+        rule_id = "f" * 32
+        with patch.object(helper, "read_forwarding_state", return_value={
+            "rules": [{"id": rule_id, "confirmed": False}]
+        }), patch.object(helper, "delete_forwarding") as delete:
+            result = helper.rollback_forwarding(rule_id)
+        self.assertTrue(delete.called)
+        self.assertFalse(delete.call_args.kwargs["stop_timer"])
+        self.assertTrue(result)
+
     def test_disabling_last_forwarding_rule_restores_owned_sysctl_change(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -306,9 +333,12 @@ class NetworkBrokerTests(unittest.TestCase):
                     "destination_port": 554,
                 })
             self.assertTrue(result["rule"]["id"])
+            self.assertFalse(result["rule"]["confirmed"])
+            self.assertTrue(result["confirmation_token"])
             self.assertEqual(sysctl.read_text(encoding="ascii"), "1\n")
             state = json.loads(state_path.read_text(encoding="utf-8"))
             self.assertTrue(state["ip_forward_changed"])
+            self.assertNotIn(result["confirmation_token"], state_path.read_text(encoding="utf-8"))
             self.assertFalse(any("flush" in command for command in commands))
             self.assertTrue(any(command[:4] == [helper.NFT, "add", "rule", "ip"] for command in commands))
 
