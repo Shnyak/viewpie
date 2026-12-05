@@ -7,6 +7,7 @@ case "$1" in
 purge)
     rm -f /etc/wallvision/wallvision.yaml
     rmdir /etc/wallvision 2>/dev/null || true
+    rm -rf /var/lib/wallvision
     if command -v deluser >/dev/null 2>&1; then
         if getent passwd "$WV_USER" >/dev/null; then
             deluser --system "$WV_USER" >/dev/null 2>&1 || true
