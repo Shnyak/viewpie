@@ -52,6 +52,7 @@ pub struct PasswordRequest {
 #[derive(Debug, Serialize)]
 pub struct AuthStatus {
     pub configured: bool,
+    pub session_valid: bool,
 }
 
 fn auth_file() -> PathBuf {
@@ -249,9 +250,10 @@ fn public_auth_route(method: &Method, path: &str) -> bool {
         || (method == Method::POST && path == "/api/auth/logout")
 }
 
-pub async fn auth_status() -> Json<AuthStatus> {
+pub async fn auth_status(headers: HeaderMap) -> Json<AuthStatus> {
     Json(AuthStatus {
         configured: matches!(read_password_record(), Ok(Some(_))),
+        session_valid: valid_session(&headers),
     })
 }
 
@@ -405,7 +407,8 @@ pub async fn require_api_token(request: Request<Body>, next: Next) -> Response {
 mod tests {
     use super::{
         camera_write_route, constant_time_eq, hex_decode, hex_encode, origin_is_same_origin,
-        public_auth_route, public_manager_asset, same_origin_browser_request,
+        make_session, public_auth_route, public_manager_asset, same_origin_browser_request,
+        valid_session, clear_session,
     };
     use axum::http::{HeaderMap, HeaderValue, Method};
 
@@ -489,6 +492,20 @@ mod tests {
         );
         assert!(!same_origin_browser_request(&headers));
         assert!(!same_origin_browser_request(&HeaderMap::new()));
+    }
+
+    #[test]
+    fn auth_status_session_validation_tracks_the_browser_cookie() {
+        let token = make_session();
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            axum::http::header::COOKIE,
+            HeaderValue::from_str(&format!("wallvision_session={token}")).unwrap(),
+        );
+        assert!(valid_session(&headers));
+        clear_session(&headers);
+        assert!(!valid_session(&headers));
+        assert!(!valid_session(&HeaderMap::new()));
     }
 
     #[test]

@@ -64,6 +64,7 @@
       var response = await fetch("/api/auth/status", { credentials: "same-origin" });
       var status = await response.json();
       authConfigured = !!status.configured;
+      cameraSession = !!status.session_valid;
       await connect();
     } catch (error) {
       $("manager").hidden = false;
