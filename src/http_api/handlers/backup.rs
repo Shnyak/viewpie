@@ -32,10 +32,9 @@ fn prevent_backup_caching(response: &mut Response) {
         header::CACHE_CONTROL,
         HeaderValue::from_static("no-store, private"),
     );
-    response.headers_mut().insert(
-        header::PRAGMA,
-        HeaderValue::from_static("no-cache"),
-    );
+    response
+        .headers_mut()
+        .insert(header::PRAGMA, HeaderValue::from_static("no-cache"));
 }
 
 pub async fn export_backup(
@@ -95,9 +94,8 @@ pub async fn restore_backup(
     .await
     .map_err(|error| ApiError::Internal(error.to_string()))??;
 
-    let mut response = Json(
-        serde_json::json!({"ok": true, "restart_required": true}),
-    ).into_response();
+    let mut response =
+        Json(serde_json::json!({"ok": true, "restart_required": true})).into_response();
     prevent_backup_caching(&mut response);
     Ok(response)
 }
@@ -110,7 +108,10 @@ mod tests {
     fn backup_responses_are_never_cacheable() {
         let mut response = StatusCode::OK.into_response();
         prevent_backup_caching(&mut response);
-        assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store, private");
+        assert_eq!(
+            response.headers()[header::CACHE_CONTROL],
+            "no-store, private"
+        );
         assert_eq!(response.headers()[header::PRAGMA], "no-cache");
     }
 }
