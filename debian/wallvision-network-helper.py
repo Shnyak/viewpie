@@ -681,12 +681,16 @@ def nft_rule_handle(chain, comment):
 
 
 def delete_nft_rule(chain, comment):
-    handle = nft_rule_handle(chain, comment)
-    if handle:
-        run_exec([NFT, "delete", "rule", "ip", "wallvision", chain, "handle", handle], timeout=10, check=False)
+    try:
+        handle = nft_rule_handle(chain, comment)
+        if handle:
+            run_exec([NFT, "delete", "rule", "ip", "wallvision", chain, "handle", handle], timeout=10, check=False)
+    except BrokerError:
+        # Cleanup must not prevent restoration of the previous sysctl value.
+        return
 
 
-def add_nft_rules(rule):
+def add_nft_prerouting_rule(rule):
     tag = forwarding_comment(rule["id"])
     run_exec([
         NFT, "add", "rule", "ip", "wallvision", "prerouting",
@@ -695,6 +699,10 @@ def add_nft_rules(rule):
         rule["destination_ip"] + ":" + str(rule["destination_port"]),
         "comment", tag,
     ], timeout=10)
+
+
+def add_nft_forward_rule(rule):
+    tag = forwarding_comment(rule["id"])
     run_exec([
         NFT, "add", "rule", "ip", "wallvision", "forward",
         "iifname", rule["ingress_interface"], "oifname", rule["egress_interface"],
@@ -702,6 +710,11 @@ def add_nft_rules(rule):
         str(rule["destination_port"]), "ct", "status", "dnat", "accept",
         "comment", tag,
     ], timeout=10)
+
+
+def add_nft_rules(rule):
+    add_nft_prerouting_rule(rule)
+    add_nft_forward_rule(rule)
 
 
 def add_forwarding(request):
@@ -736,19 +749,22 @@ def add_forwarding(request):
     try:
         ensure_nft_chains()
         add_nft_rules(rule)
+        state["ip_forward_original"] = original
+        state["ip_forward_changed"] = changed
+        state["rules"].append(rule)
+        atomic_json(FORWARDING_STATE_PATH, state)
     except Exception as error:
         tag = forwarding_comment(rule["id"])
         delete_nft_rule("prerouting", tag)
         delete_nft_rule("forward", tag)
         if not state["rules"] and changed and original == "0":
-            set_ip_forward("0")
+            try:
+                set_ip_forward("0")
+            except BrokerError:
+                pass
         if isinstance(error, BrokerError):
             raise
         raise BrokerError("could not install the requested nftables forwarding rule") from error
-    state["ip_forward_original"] = original
-    state["ip_forward_changed"] = changed
-    state["rules"].append(rule)
-    atomic_json(FORWARDING_STATE_PATH, state)
     return {"rule": rule}
 
 
@@ -793,7 +809,9 @@ def restore_forwarding():
     for rule in state["rules"]:
         tag = forwarding_comment(rule["id"])
         if not nft_rule_handle("prerouting", tag):
-            add_nft_rules(rule)
+            add_nft_prerouting_rule(rule)
+        if not nft_rule_handle("forward", tag):
+            add_nft_forward_rule(rule)
         restored += 1
     return {"restored": restored}
 
