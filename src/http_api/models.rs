@@ -42,12 +42,30 @@ pub struct CameraDto {
     pub running: bool,
 }
 
+
+/// Replace RTSP user-info with a non-secret marker before returning a URL
+/// over the HTTP API. The marker is deliberately not a valid credential.
+fn mask_rtsp_credentials(url: &str) -> String {
+    let Some((scheme, rest)) = url.split_once("://") else {
+        return url.to_string();
+    };
+    let authority_end = rest.find('/').unwrap_or(rest.len());
+    let authority = &rest[..authority_end];
+    if let Some((_, host)) = authority.rsplit_once('@') {
+        format!("{scheme}://••••••@{}{}", host, &rest[authority_end..])
+    } else {
+        url.to_string()
+    }
+}
+
 impl CameraDto {
     pub fn from_state(s: &FeedState) -> Self {
         Self {
             name: s.name.clone(),
-            url: s.config.url.clone(),
-            fullscreen_url: s.config.fullscreen_url.clone(),
+            // Never serialize RTSP credentials to the browser. The masked marker is
+            // understood by update_camera so an unchanged password is preserved.
+            url: mask_rtsp_credentials(&s.config.url),
+            fullscreen_url: s.config.fullscreen_url.as_deref().map(mask_rtsp_credentials),
             decoder: s.config.decoder,
             ref_count: s.ref_count,
             running: s.running,
@@ -241,6 +259,18 @@ mod tests {
         assert_eq!(merged.background, "#ff0000");
         assert_eq!(merged.rotation_interval, 30);
         assert_eq!(merged.fullscreen_timeout, 90);
+    }
+
+    #[test]
+    fn rtsp_credentials_are_masked_in_api_urls() {
+        assert_eq!(
+            mask_rtsp_credentials("rtsp://operator:secret@10.0.0.5:554/stream"),
+            "rtsp://••••••@10.0.0.5:554/stream"
+        );
+        assert_eq!(
+            mask_rtsp_credentials("rtsp://10.0.0.5/stream"),
+            "rtsp://10.0.0.5/stream"
+        );
     }
 
     #[test]
