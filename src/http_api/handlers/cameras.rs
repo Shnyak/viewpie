@@ -319,10 +319,10 @@ fn restore_masked_credentials(incoming: &str, previous: &str) -> String {
     if let (Some((scheme, incoming_rest)), Some((previous_scheme, previous_rest))) =
         (incoming.split_once("://"), previous.split_once("://"))
     {
-        if scheme == previous_scheme && incoming_rest.contains(MASK) {
+        if scheme == previous_scheme {
             if let (Some((previous_userinfo, _)), Some((_, incoming_after_mask))) = (
                 previous_rest.split_once('@'),
-                incoming_rest.split_once(MASK),
+                incoming_rest.split_once("••••••@"),
             ) {
                 restored = format!("{scheme}://{previous_userinfo}@{incoming_after_mask}");
             }
