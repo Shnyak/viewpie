@@ -393,7 +393,7 @@ mod tests {
 
     #[test]
     fn wifi_scan_selection_matches_the_exact_wifi_adapter() {
-        let inventory = "eth0:ethernet:connected:LAN\\nwlan0:wifi:connected:Home\\nwlx001122334455:wifi:disconnected:--\\n";
+        let inventory = "eth0:ethernet:connected:LAN\nwlan0:wifi:connected:Home\nwlx001122334455:wifi:disconnected:--\n";
         assert!(inventory_has_wifi_interface(inventory, "wlan0"));
         assert!(inventory_has_wifi_interface(inventory, "wlx001122334455"));
         assert!(!inventory_has_wifi_interface(inventory, "eth0"));
