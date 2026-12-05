@@ -42,7 +42,9 @@
         ? "Введите мастер-пароль. Сессия будет действовать 12 часов."
         : "Создайте мастер-пароль. Для первичной настройки потребуется одноразовый токен службы.";
       $("auth-submit").textContent = status.configured ? "Войти" : "Создать мастер-пароль";
-      if (document.cookie.indexOf("wallvision_session=") >= 0) await connect();
+      if (status.configured) {
+        try { await connect(); } catch (_) { /* no active session yet */ }
+      }
     } catch (error) {
       showError("login-error", error);
     }
