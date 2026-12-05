@@ -9,7 +9,7 @@ use axum::routing::{get, post, put};
 use axum::Router;
 
 use crate::http_api::handlers::{
-    backup, cameras, control, discovery, network, panels, restart, settings, status, update,
+    backup, cameras, control, discovery, network, nvr_discovery, panels, restart, settings, status, update,
 };
 use crate::http_api::manager;
 use crate::http_api::state::AppState;
@@ -52,6 +52,11 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/api/discovery/onvif/stream-uri",
             post(discovery::get_stream_uri),
+        )
+        .route(
+            "/api/discovery/nvr/channels",
+            post(nvr_discovery::discover_nvr_channels)
+                .layer(DefaultBodyLimit::max(16 * 1024)),
         )
         // Read-only NetworkManager inventory and on-demand Wi-Fi scan.
         .route("/api/network", get(network::status))
