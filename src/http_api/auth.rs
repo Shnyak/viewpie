@@ -194,7 +194,8 @@ fn constant_time_eq(expected: &[u8], supplied: &[u8]) -> bool {
     difference == 0
 }
 
-/// Explicit Bearer-token check retained for restart/update handlers and external clients.
+/// Authorize privileged local maintenance requests from the same-origin Manager,
+/// or API clients carrying the private service Bearer token.
 fn same_origin_browser_request(headers: &HeaderMap) -> bool {
     headers.contains_key(ORIGIN)
         && headers.contains_key(HOST)
@@ -367,8 +368,8 @@ pub async fn logout(headers: HeaderMap) -> Response {
 }
 
 fn camera_write_route(method: &Method, path: &str) -> bool {
-    (method == Method::POST && path == "/api/cameras")
-        || (matches!(*method, Method::PUT | Method::DELETE)
+    (method == &Method::POST && path == "/api/cameras")
+        || ((method == &Method::PUT || method == &Method::DELETE)
             && path
                 .strip_prefix("/api/cameras/")
                 .is_some_and(|name| !name.is_empty() && !name.contains('/')))
