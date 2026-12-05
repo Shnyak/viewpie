@@ -151,10 +151,14 @@ pub async fn status(State(state): State<AppState>) -> Result<Json<StatusResponse
         })
         .await
         .unwrap_or((None, None, None, None, None));
-    let (memory_total_bytes, memory_available_bytes) =
-        memory_bytes.map_or((None, None), |(total, available)| (Some(total), Some(available)));
+    let (memory_total_bytes, memory_available_bytes) = memory_bytes
+        .map_or((None, None), |(total, available)| {
+            (Some(total), Some(available))
+        });
     let (root_storage_total_bytes, root_storage_available_bytes) = root_storage_bytes
-        .map_or((None, None), |(total, available)| (Some(total), Some(available)));
+        .map_or((None, None), |(total, available)| {
+            (Some(total), Some(available))
+        });
 
     Ok(Json(StatusResponse {
         software_version: env!("CARGO_PKG_VERSION"),
@@ -198,7 +202,8 @@ mod tests {
 
     #[test]
     fn memory_parser_reports_total_and_available_bytes() {
-        let raw = "MemTotal:       1024000 kB\nMemFree:         100000 kB\nMemAvailable:    512000 kB\n";
+        let raw =
+            "MemTotal:       1024000 kB\nMemFree:         100000 kB\nMemAvailable:    512000 kB\n";
         assert_eq!(parse_memory_bytes(raw), Some((1_048_576_000, 524_288_000)));
     }
 
@@ -216,7 +221,10 @@ mod tests {
         let (total, available) = read_root_storage_bytes(Some("/")).unwrap();
         assert!(total > 0);
         assert!(available <= total);
-        assert_eq!(read_root_storage_bytes(Some("/path/that/does/not/exist")), None);
+        assert_eq!(
+            read_root_storage_bytes(Some("/path/that/does/not/exist")),
+            None
+        );
     }
 
     #[test]
