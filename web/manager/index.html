@@ -95,7 +95,14 @@
             <div id="panel-grid-editor" class="panel-grid-editor"></div>
             <p class="muted">Список слотов берётся из JSON ниже. Сначала добавьте slot и feeds, затем назначайте его ячейкам.</p>
           </div>
-          <label class="wide">Слоты и камеры (JSON)<textarea id="panel-viewports" rows="7" spellcheck="false" placeholder='[{"slot":"yard","feeds":["yard"]},{"slot":"gate","feeds":["gate"]}]'></textarea></label>
+          <div class="wide viewport-editor-wrap">
+            <div class="grid-editor-heading"><strong>Слоты и камеры</strong><span class="muted">Создайте слот и отметьте камеры, которые в нём показывать</span></div>
+            <div class="actions"><button type="button" id="panel-viewport-add" class="secondary">Добавить слот</button></div>
+            <div id="panel-viewport-editor" class="viewport-editor"></div>
+            <details class="wide">
+              <summary>Расширенный JSON (для ручной настройки)</summary>
+              <label>Слоты и камеры<textarea id="panel-viewports" rows="7" spellcheck="false" placeholder='[{"slot":"yard","feeds":["yard"]},{"slot":"gate","feeds":["gate"]}]'></textarea></label>
+            </details>
           <div class="wide"><div class="muted">Предпросмотр сетки</div><div id="panel-preview" class="panel-preview"></div></div>
           <div class="actions wide"><button id="panel-submit" type="submit">Сохранить панель</button><button type="button" id="panel-cancel" class="secondary">Отмена</button></div>
           <p id="panel-error" class="error wide"></p>

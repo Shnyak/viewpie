@@ -4,6 +4,8 @@
   var editingCamera = null;
   var editingPanel = null;
   var networkDevices = [];
+  var panelViewports = [];
+  var panelCameraNames = [];
   var $ = function (id) { return document.getElementById(id); };
   var api = async function (path, options) {
     options = options || {};
@@ -105,6 +107,8 @@
   };
   var loadCameras = async function () {
     var cameras = await api("/api/cameras");
+    panelCameraNames = cameras.map(function (camera) { return camera.name; });
+    if (!$("panel-form").hidden) renderViewportEditor();
     $("camera-list").innerHTML = cameras.map(function (camera) {
       return '<article class="list-item"><div><strong>' + escapeHtml(camera.name) + '</strong><small>' +
         (camera.running ? "Поток активен" : "Ожидает") + " · используется панелями: " + camera.ref_count +
@@ -226,10 +230,14 @@
           $("panel-id").readOnly = true;
           $("panel-name").value = panel.name || "";
           $("panel-layout").value = panel.layout || "";
-          $("panel-viewports").value = JSON.stringify(panel.viewports || [], null, 2);
+          panelViewports = Array.isArray(panel.viewports) ? panel.viewports.map(function (item) {
+            return { slot: String(item.slot || ""), feeds: Array.isArray(item.feeds) ? item.feeds.slice() : [] };
+          }) : [];
+          $("panel-viewports").value = JSON.stringify(panelViewports, null, 2);
           $("panel-submit").textContent = "Сохранить изменения";
           $("panel-form").hidden = false;
           $("panel-error").textContent = "";
+          renderViewportEditor();
           renderPanelPreview();
           $("panel-form").scrollIntoView({ behavior: "smooth", block: "start" });
         } catch (error) { toast(error.message, true); }
@@ -252,10 +260,80 @@
     }).filter(function (row) { return row.length; });
   };
   var panelSlotNames = function () {
-    try {
-      var items = JSON.parse($("panel-viewports").value || "[]");
-      return Array.isArray(items) ? items.map(function (item) { return String(item.slot || ""); }).filter(Boolean) : [];
-    } catch (_) { return []; }
+    return panelViewports.map(function (item) { return String(item.slot || ""); }).filter(Boolean);
+  };
+  var syncViewportJson = function () {
+    $("panel-viewports").value = JSON.stringify(panelViewports, null, 2);
+  };
+  var renderViewportEditor = function () {
+    var root = $("panel-viewport-editor");
+    if (!root) return;
+    root.textContent = "";
+    panelViewports.forEach(function (viewport, index) {
+      var card = document.createElement("article");
+      card.className = "viewport-card";
+      var header = document.createElement("div");
+      header.className = "viewport-card-header";
+      var slot = document.createElement("input");
+      slot.type = "text";
+      slot.maxLength = 48;
+      slot.required = true;
+      slot.value = String(viewport.slot || "");
+      slot.placeholder = "ID слота";
+      slot.setAttribute("aria-label", "Идентификатор слота " + (index + 1));
+      slot.addEventListener("input", function () {
+        panelViewports[index].slot = slot.value.trim();
+        syncViewportJson();
+        renderGridEditor();
+      });
+      var remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "danger";
+      remove.textContent = "Удалить слот";
+      remove.addEventListener("click", function () {
+        panelViewports.splice(index, 1);
+        syncViewportJson();
+        renderViewportEditor();
+        renderGridEditor();
+      });
+      header.appendChild(slot);
+      header.appendChild(remove);
+      card.appendChild(header);
+      var feeds = document.createElement("div");
+      feeds.className = "viewport-feed-list";
+      if (!panelCameraNames.length) {
+        feeds.textContent = "Сначала добавьте хотя бы одну камеру.";
+      } else {
+        panelCameraNames.forEach(function (cameraName) {
+          var label = document.createElement("label");
+          label.className = "viewport-feed";
+          var checkbox = document.createElement("input");
+          checkbox.type = "checkbox";
+          checkbox.checked = Array.isArray(viewport.feeds) && viewport.feeds.indexOf(cameraName) >= 0;
+          checkbox.addEventListener("change", function () {
+            var selected = Array.isArray(panelViewports[index].feeds) ? panelViewports[index].feeds.slice() : [];
+            if (checkbox.checked && selected.indexOf(cameraName) < 0) selected.push(cameraName);
+            if (!checkbox.checked) selected = selected.filter(function (name) { return name !== cameraName; });
+            panelViewports[index].feeds = selected;
+            syncViewportJson();
+          });
+          var text = document.createElement("span");
+          text.textContent = cameraName;
+          label.appendChild(checkbox);
+          label.appendChild(text);
+          feeds.appendChild(label);
+        });
+      }
+      card.appendChild(feeds);
+      root.appendChild(card);
+    });
+    if (!panelViewports.length) {
+      var empty = document.createElement("p");
+      empty.className = "muted";
+      empty.textContent = "Слотов пока нет. Добавьте слот и выберите для него одну или несколько камер.";
+      root.appendChild(empty);
+    }
+    syncViewportJson();
   };
   var renderGridEditor = function () {
     var root = $("panel-grid-editor");
@@ -993,9 +1071,11 @@
     $("panel-form").reset();
     $("panel-id").readOnly = false;
     $("panel-submit").textContent = "Сохранить панель";
+    panelViewports = [];
     $("panel-viewports").value = "[]";
     $("panel-error").textContent = "";
     $("panel-form").hidden = !$("panel-form").hidden;
+    renderViewportEditor();
     renderPanelPreview();
   });
   $("panel-cancel").addEventListener("click", function () {
@@ -1003,7 +1083,30 @@
     $("panel-submit").textContent = "Сохранить панель"; $("panel-form").hidden = true;
   });
   $("panel-layout").addEventListener("input", renderPanelPreview);
-  $("panel-viewports").addEventListener("input", renderGridEditor);
+  $("panel-viewports").addEventListener("input", function () {
+    try {
+      var parsed = JSON.parse($("panel-viewports").value || "[]");
+      if (!Array.isArray(parsed)) throw new Error("Слоты должны быть JSON-массивом.");
+      panelViewports = parsed.map(function (item) {
+        return { slot: String(item.slot || ""), feeds: Array.isArray(item.feeds) ? item.feeds.map(String) : [] };
+      });
+      renderViewportEditor();
+      renderGridEditor();
+    } catch (error) {
+      $("panel-viewport-editor").textContent = error.message || String(error);
+    }
+  });
+  $("panel-viewport-add").addEventListener("click", function () {
+    var index = 1;
+    var candidate = "slot_" + index;
+    while (panelViewports.some(function (item) { return item.slot === candidate; })) {
+      index += 1;
+      candidate = "slot_" + index;
+    }
+    panelViewports.push({ slot: candidate, feeds: panelCameraNames.length ? [panelCameraNames[0]] : [] });
+    renderViewportEditor();
+    renderGridEditor();
+  });
   $("panel-grid-add-row").addEventListener("click", function () {
     var rows = parsePanelGrid();
     var width = rows.length ? Math.max.apply(null, rows.map(function (row) { return row.length; })) : 1;

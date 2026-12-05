@@ -15,3 +15,12 @@ textarea:focus{outline:2px solid var(--accent);border-color:transparent}
 
 .system-tools{margin-top:18px}.update-log{max-height:260px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;padding:12px;border:1px solid var(--line);border-radius:8px;background:#0f1823;color:var(--muted);font:12px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace}
 .camera-preview{margin-top:10px}.camera-snapshot-image{display:block;width:min(100%,360px);height:auto;max-height:220px;object-fit:contain;border:1px solid var(--line);border-radius:8px;background:#0b1118}
+
+.viewport-editor-wrap{display:grid;gap:10px}.viewport-editor{display:grid;gap:10px}
+.viewport-card{display:grid;gap:10px;padding:12px;border:1px solid var(--line);border-radius:10px;background:#121d29}
+.viewport-card-header{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center}
+.viewport-feed-list{display:flex;flex-wrap:wrap;gap:8px}
+.viewport-feed{display:inline-flex;align-items:center;gap:6px;padding:6px 9px;border:1px solid var(--line);border-radius:8px;background:var(--panel2)}
+.viewport-feed input{width:auto;margin:0}
+details summary{cursor:pointer;color:var(--muted);padding:8px 0}
+details label{margin-top:8px}
