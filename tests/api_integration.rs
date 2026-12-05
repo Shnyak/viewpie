@@ -657,7 +657,10 @@ fn t10_backup_export_restore_is_encrypted_non_cacheable_and_atomic_on_failure() 
         browser_export.body
     );
     assert_eq!(
-        browser_export.headers.get("cache-control").map(String::as_str),
+        browser_export
+            .headers
+            .get("cache-control")
+            .map(String::as_str),
         Some("no-store, private")
     );
 

@@ -73,7 +73,9 @@ fn mask_rtsp_credentials(url: &str) -> String {
         .map_or((url, None), |(base, fragment)| (base, Some(fragment)));
     let (base, query) = without_fragment
         .split_once('?')
-        .map_or((without_fragment, None), |(base, query)| (base, Some(query)));
+        .map_or((without_fragment, None), |(base, query)| {
+            (base, Some(query))
+        });
 
     let masked_base = if let Some((scheme, rest)) = base.split_once("://") {
         let authority_end = rest.find('/').unwrap_or(rest.len());
