@@ -159,7 +159,7 @@
           $("panel-id").readOnly = true;
           $("panel-name").value = panel.name || "";
           $("panel-layout").value = panel.layout || "";
-          $("panel-viewports").value = JSON.stringify(panel.viewports || [], null, 2);\n          renderGridEditor();
+          $("panel-viewports").value = JSON.stringify(panel.viewports || [], null, 2);
           $("panel-submit").textContent = "Сохранить изменения";
           $("panel-form").hidden = false;
           $("panel-error").textContent = "";
