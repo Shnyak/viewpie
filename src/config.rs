@@ -628,7 +628,6 @@ defaults:
   rotation_interval: 20
 "#;
 
-
     #[test]
     fn feed_config_debug_redacts_rtsp_credentials() {
         let feed = FeedConfig {
