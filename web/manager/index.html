@@ -14,12 +14,14 @@
   </header>
   <main class="shell">
     <section id="login" class="panel login-panel">
-      <h1>Подключение к WallVision</h1>
-      <p class="muted">Введите локальный API-токен установки. Он хранится только в памяти текущей вкладки. На Raspberry Pi значение токена можно вывести командой <code>sudo sed -n -e 's/^WALLVISION_RESTART_TOKEN=//p' -e 's/^VIEWPIE_RESTART_TOKEN=//p' /etc/wallvision/restart.env</code>.</p>
+      <h1 id="auth-title">Вход в WallVision</h1>
+      <p id="auth-description" class="muted">Введите мастер-пароль для управления видеостеной.</p>
       <form id="login-form">
-        <label for="token">API token</label>
-        <input id="token" type="password" autocomplete="current-password" required>
-        <button type="submit">Подключиться</button>
+        <label id="bootstrap-label" for="token" hidden>Одноразовый токен первичной настройки</label>
+        <input id="token" type="password" autocomplete="off" hidden>
+        <label for="master-password">Мастер-пароль</label>
+        <input id="master-password" type="password" autocomplete="current-password" minlength="12" required>
+        <button id="auth-submit" type="submit">Войти</button>
       </form>
       <p id="login-error" class="error" role="alert"></p>
     </section>
