@@ -14,9 +14,9 @@
 ## Текущий статус (проверено 2026-12-05)
 - Основной репозиторий: [Shnyak/wallvision](https://github.com/Shnyak/wallvision), ветка `feature/web-manager-matter`.
 - Основной PR: [#68](https://github.com/Shnyak/wallvision/pull/68), открыт, Draft, не слит.
-- Последний code HEAD: `570ee5a44ce8582a40a5fa601c56985ed9eaf920`; последующие commits в этой серии меняют только TODO/status documentation.
+- Последний code HEAD: `e0c92f11661095597387887981114c01eba2d1b3`; последующие commits в этой серии меняют только TODO/status documentation.
 - Сетевой блок уже опубликован в рабочей ветке, но по согласованному порядку текущая работа остаётся на Web Manager; к следующему блоку не переключаться до завершения Web acceptance.
-- CI для code HEAD `570ee5a`: [push run 47563702555](https://github.com/Shnyak/wallvision/actions/runs/47563702555) и [PR run 47563707076](https://github.com/Shnyak/wallvision/actions/runs/47563707076) — SUCCESS. Installer helper, embedded JS, Rust tests (включая API integration), native-pipeline tests, FFmpeg/DRM renderer, `cargo fmt --check` и `cargo clippy --locked --all-targets` прошли; package build skipped согласно политике. Документационные обновления после code HEAD не меняют исполняемый код; CI для code HEAD `570ee5a` прошёл полностью. Для последнего docs-only commit запущен отдельный CI; package build по-прежнему не запрашивался. Browser E2E и hardware acceptance не проводились.
+- CI для code HEAD `e0c92f1`: [push run 47565186017](https://github.com/Shnyak/wallvision/actions/runs/47565186017) и [PR run 47565190475](https://github.com/Shnyak/wallvision/actions/runs/47565190475) — SUCCESS. Installer helper, embedded JS, Rust/API tests, Chromium browser E2E, native-pipeline tests, FFmpeg/DRM renderer, `cargo fmt --check` и `cargo clippy --locked --all-targets` прошли; package build skipped согласно политике. Browser E2E автоматизирован в CI; hardware camera/NVR и reboot acceptance не проводились.
 - Спецификация сетевого менеджера находится в `docs/NETWORK_MANAGER.md`; её реализация опубликована в рабочей ветке.
 - Полное удаление legacy identity `viewpie` ещё не выполнено; чистая установка без миграции остаётся обязательным требованием отдельного следующего этапа.
 - Monitor: [PR #9](https://github.com/Shnyak/wallvision-monitor/pull/9), Draft, не слит; HEAD `29162cabae7c544be6028db41e100ac906f549f3`; [CI run 47500200080](https://github.com/Shnyak/wallvision-monitor/actions/runs/47500200080) — SUCCESS.
@@ -57,7 +57,8 @@
 - [ ] TODO — завершить системную страницу: диагностика потоков/декодеров, логи без секретов, обновления и безопасный перезапуск; обзор расширен датой сборки и load average.
 - [ ] TODO — реализовать реальные формы подключения Home Assistant и Matter commissioning; текущий раздел интеграций содержит только статические карточки.
 - [ ] TODO — проверить мобильный и desktop интерфейс в браузерах.
-- [ ] TODO — провести browser E2E на реальном браузере: загрузка Manager без master password, camera CRUD с запросом master password только на запись, экспорт/загрузка и восстановление backup, session reload/expiry, desktop/mobile layouts.
+- [x] DONE — добавлен Chromium/Playwright browser E2E на headless сервере: Manager открывается без master password; создание/изменение/удаление камеры требует мастер-сессию; сессия сохраняется после reload; query-секреты скрываются; backup download/restore работает без camera master session; проверены desktop и mobile viewport smoke. Скрипт `tests/web_manager_browser_e2e.js`, fixture `tests/fixtures/web_manager_browser.yaml`; CI push [47565186017](https://github.com/Shnyak/wallvision/actions/runs/47565186017) и PR [47565190475](https://github.com/Shnyak/wallvision/actions/runs/47565190475) SUCCESS.
+- [ ] TODO — ручная проверка мобильной/desktop-вёрстки в разных браузерах и проверка 12h session expiry; аппаратная проверка перезагрузки на RegMon02 остаётся отдельной.
 
 ### Clean-install identity — только WallVision
 - [ ] IN PROGRESS — в staged batch выполнено полное переименование установочной идентичности: package, системные user/group, service/socket units, конфигурационные пути, env names, API и updater; убраны aliases, compatibility fallbacks, migration helper и устаревшие bootstrap/build scripts.
@@ -199,3 +200,5 @@
 2026-12-05T20:12:30Z — DONE — синхронизированы верхний статус TODO и PR #68 с фактическим code HEAD `570ee5a`, CI push/PR SUCCESS, результатами RTSP query-secret redaction и same-origin backup API tests; документационный commit `39655ae` — CI run `47564018741` запущен. Browser E2E, hardware camera/NVR и reboot acceptance остаются незавершёнными.
 
 2026-12-05T20:12:45Z — DONE — исправлена ссылка на актуальный branch HEAD `5d8a170` после синхронизации PR #68; code CI на `570ee5a` остаётся SUCCESS, документационные CI для новых commits выполняются, package build не запускался.
+
+2026-12-05T20:28:00Z — DONE — добавлен Chromium/Playwright browser E2E для реального Web Manager и headless API: чистый запуск без master password, master prompt для camera writes, session reload/logout, RTSP query-secret redaction/edit, backup download и restore без master session, mobile viewport smoke — commits `11897e2` и `e0c92f1`; [push CI 47565186017](https://github.com/Shnyak/wallvision/actions/runs/47565186017) и [PR CI 47565190475](https://github.com/Shnyak/wallvision/actions/runs/47565190475) SUCCESS; package build skipped. Manual cross-browser/device layout, 12h expiry and hardware reboot acceptance остаются незавершёнными.
