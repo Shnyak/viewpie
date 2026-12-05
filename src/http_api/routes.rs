@@ -43,7 +43,10 @@ pub fn router(state: AppState) -> Router {
             "/api/discovery/onvif/stream-uri",
             post(discovery::get_stream_uri),
         )
-        // Read-only NetworkManager inventory and on-demand Wi-Fi scan.\n        .route("/api/network", get(network::status))\n        .route("/api/network/wifi/scan", post(network::scan_wifi))\n        // State control\n        .route("/api/pause", post(control::pause))
+        // Read-only NetworkManager inventory and on-demand Wi-Fi scan.
+        .route("/api/network", get(network::status))
+        .route("/api/network/wifi/scan", post(network::scan_wifi))
+        // State control\n        .route("/api/pause", post(control::pause))
         .route("/api/resume", post(control::resume))
         .route("/api/grid", post(control::grid))
         .route("/api/fullscreen", post(control::fullscreen))
