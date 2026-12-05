@@ -11,35 +11,47 @@
 - Не использовать Docker. Не менять работающие устройства и сеть без отдельного разрешения.
 - PR #68 остаётся Draft; merge/release без явного согласования не выполнять.
 
-## Текущий статус
-- Рабочая ветка: feature/web-manager-matter.
-- Основной PR: [#68](https://github.com/Shnyak/wallvision/pull/68), Draft, не слит.
-- Последний commit: [2867078](https://github.com/Shnyak/wallvision/commit/2867078af64d25aaf4df336e5bdeb3d696e054bc).
-- CI: [run 47510108288](https://github.com/Shnyak/wallvision/actions/runs/47510108288) — на последней проверке ещё выполнял установку системных зависимостей; результат не подтверждён.
-- Проверка на RegMon02/запасной SD: не проводилась.
+## Текущий статус (сверено 2026-12-05T10:50:47Z)
+- Основной репозиторий: [Shnyak/wallvision](https://github.com/Shnyak/wallvision), ветка `feature/web-manager-matter`.
+- Основной PR: [#68](https://github.com/Shnyak/wallvision/pull/68), открыт, Draft, не слит.
+- HEAD PR #68: [76ef991b](https://github.com/Shnyak/wallvision/commit/76ef991b67feff19c1231e725056bf38110fd6e1).
+- CI для HEAD #68: [run 47510582992](https://github.com/Shnyak/wallvision/actions/runs/47510582992) — SUCCESS; тесты и все три package targets прошли.
+- Повторный CI для того же HEAD: [run 47510586905](https://github.com/Shnyak/wallvision/actions/runs/47510586905) — SUCCESS; test, Bookworm armhf, Bookworm arm64 и Trixie arm64 прошли.
+- Monitor: [PR #9](https://github.com/Shnyak/wallvision-monitor/pull/9), Draft, не слит; HEAD `29162cabae7c544be6028db41e100ac906f549f3`; [CI run 47500200080](https://github.com/Shnyak/wallvision-monitor/actions/runs/47500200080) — SUCCESS.
+- HDMI-CEC: [WallVision PR #63](https://github.com/Shnyak/wallvision/pull/63), Draft; HA integration [PR #48](https://github.com/Shnyak/wallvision-home-assistant-integration/pull/48), Draft. Оба не слиты и требуют аппаратной проверки.
+- Последний опубликованный WallVision release: [v0.3.6](https://github.com/Shnyak/wallvision/releases/tag/v0.3.6). v0.3.7 и Monitor release не опубликованы.
+- Проверка на RegMon02/запасном SD: не проводилась. Работающие устройства не изменялись.
 - Готовый установочный комплект: не готов.
+
+## Реализованные части (не означают завершение родительских задач)
+- [x] Базовый Web Manager встроен в существующий Axum HTTP server; базовые camera/panel workflows и grid assignment editor присутствуют в PR #68.
+- [x] ONVIF WS-Discovery / GetDeviceInformation, Media profiles и RTSP URI extraction добавлены; Digest/Basic challenge handling реализован. Реальные камеры и NVR пока не проверены.
+- [x] Начальная browser auth: master-password setup/login с PBKDF2-HMAC-SHA256 verifier, 12h HttpOnly/SameSite cookies, login rate limit и same-origin checks. Это не завершённая безопасность: Argon2id/аудит, CSRF/recovery и encrypted credential vault остаются отдельной работой.
+- [x] Read-only NetworkManager status и Wi-Fi scan для встроенных eth0/wlan0 добавлены. USB inventory и любые безопасные write operations ещё не реализованы.
+- [x] Matter Core adapter и controller-agnostic architecture/docs добавлены. Это не Matter protocol runtime: commissioning, clusters, mDNS, fabrics и Multi-Admin отсутствуют.
+- [x] Monitor installer имеет preflight/backup/rollback/uninstall groundwork; shell/installer CI прошёл. Это не production-ready installer и не hardware validation.
+- [x] HDMI-CEC source-control API и HA service groundwork находятся в отдельных Draft PR #63 и #48; аппаратное поведение не проверено.
 
 ## P0 — обязательное для завершения текущего проекта
 
 ### CI и текущая ветка
-- [ ] IN PROGRESS — дождаться CI для commit 2867078; проверить unit tests, native pipeline, FFmpeg/DRM renderer, fmt и clippy.
-- [ ] TODO — при ошибке CI изучить логи, исправить причину и повторить запуск.
-- [ ] TODO — записать SHA и полный результат успешного CI в журнал.
+- [x] DONE — CI для HEAD `76ef991b67feff19c1231e725056bf38110fd6e1`: Rust tests, native pipeline, FFmpeg/DRM renderer, fmt, clippy и Debian package builds Bookworm armhf, Bookworm arm64, Trixie arm64 прошли в runs 47510582992 и 47510586905.
+- [ ] TODO — после следующего изменения кода дождаться полного CI для нового HEAD и проверить все package targets.
 
 ### Web Manager
 Связанные задачи: [#70 ONVIF](https://github.com/Shnyak/wallvision/issues/70), [#72 редакторы](https://github.com/Shnyak/wallvision/issues/72), [#73 безопасность](https://github.com/Shnyak/wallvision/issues/73).
-- [ ] TODO — завершить визуальный редактор камер и панелей: grid, слоты, порядок, валидация, сохранение.
+- [x] DONE — базовый grid editor: назначение камер в ячейки, добавление строк/столбцов и сохранение через API присутствуют в PR #68.\n- [ ] TODO — довести редактор до полного acceptance: reorder, полная валидация ссылок/слотов, квадратный 16×16 preview, touch/keyboard UX и end-to-end тесты.
 - [ ] TODO — проверить ONVIF discovery, Digest auth, получение профилей и RTSP URI на реальных камерах разных производителей.
 - [ ] TODO — реализовать перечисление каналов NVR, включая нужные vendor-specific адаптеры.
 - [ ] TODO — проверить ограничения WS-Security UsernameToken и нестандартной ONVIF-аутентификации.
-- [ ] TODO — завершить мастер-пароль, bootstrap, сессии, rate limit и безопасное восстановление доступа.
+- [x] DONE — начальный password bootstrap/login, PBKDF2-HMAC-SHA256 verifier, 12h HttpOnly/SameSite session cookies, login rate limit и same-origin checks присутствуют в PR #68.\n- [ ] TODO — усилить до production: оценить KDF (Argon2id), CSRF/revocation/logout, recovery/reset, security audit и тесты.
 - [ ] TODO — перенести RTSP credentials из plaintext YAML в защищённое хранилище; миграция, backup, rollback, права и redaction.
 - [ ] TODO — завершить системную страницу: диагностика, версии, логи без секретов, обновления и безопасный перезапуск.
 - [ ] TODO — проверить мобильный и desktop интерфейс в браузерах.
 
 ### Сеть — встроенные и USB адаптеры
 Связанная задача: [#71 NetworkManager](https://github.com/Shnyak/wallvision/issues/71).
-- [ ] TODO — обнаруживать все интерфейсы NetworkManager, включая несколько одновременных USB Ethernet и USB Wi-Fi адаптеров.
+- [ ] TODO — обнаруживать все интерфейсы NetworkManager, включая несколько одновременных USB Ethernet и USB Wi-Fi адаптеров. Сейчас read-only реализация охватывает только eth0/wlan0.
 - [ ] TODO — показывать для каждого адаптера стабильную идентификацию: имя интерфейса, MAC, тип/драйвер, link state, активное подключение, IPv4/IPv6, шлюз; для Wi-Fi — SSID, сигнал и безопасность.
 - [ ] TODO — независимо настраивать каждый адаптер; операции должны быть привязаны к выбранному интерфейсу, а не к порядку обнаружения.
 - [ ] TODO — сканировать Wi-Fi на выбранном адаптере, подключать и хранить несколько сетей с приоритетами.
@@ -67,7 +79,7 @@
 - [ ] TODO — пересмотреть endpoint layout: Aggregator endpoint, bridged endpoints панелей, отдельный endpoint экрана.
 - [ ] TODO — постоянное хранение соответствия WallVision panel ID ↔ Matter endpoint ID; ID не должны сдвигаться при изменении набора панелей.
 - [ ] TODO — проверить Descriptor и Bridged Device Basic Information clusters, UniqueID, reachability и уведомления об изменениях.
-- [ ] TODO — зафиксировать точную версию rs-matter; runtime за отдельной opt-in Cargo feature, выключенной в default build.
+- [ ] TODO — зафиксировать точную версию rs-matter; runtime за отдельной opt-in Cargo feature, выключенной в default build. Пока rs-matter dependency/runtime не добавлялись.
 - [ ] TODO — собрать Linux ARM64 Matter accessory PoC на Raspberry Pi OS Trixie 64-bit.
 - [ ] TODO — реализовать On/Off handlers панелей и экрана через typed Core adapter.
 - [ ] TODO — настроить реальный Linux mDNS (Avahi/resolve после проверки Bookworm/Trixie), multicast и работу при нескольких интерфейсах.
@@ -98,7 +110,7 @@
 
 ## P1 — WallVision Monitor / RegMon02
 Репозиторий: [wallvision-monitor](https://github.com/Shnyak/wallvision-monitor), [PR #9](https://github.com/Shnyak/wallvision-monitor/pull/9), [Issue #10](https://github.com/Shnyak/wallvision-monitor/issues/10).
-- [ ] TODO — production installer: preflight, backup, rollback, uninstall и повторная установка.
+- [ ] TODO — довести production installer: preflight/backup/rollback/uninstall groundwork уже есть в PR #9; остаются тесты повторной установки, проверка всех отказов и hardware validation.
 - [ ] TODO — получить исходник legacy Wi-Fi helper, провести аудит и заменить безопасным решением.
 - [ ] TODO — стабильное определение Waveshare touchscreen вместо предположения /dev/input/event0.
 - [ ] TODO — проверить Bookworm armhf/arm64 и Trixie arm64; RegMon02 целевой образ — Trixie 64-bit Lite.
@@ -107,7 +119,7 @@
 - [ ] TODO — отдельно проверить Waveshare touchscreen; headless установка не должна зависеть от дисплея.
 
 ## P2 — релиз и поддержка
-- [ ] TODO — матрица сборки Debian Bookworm armhf/arm64 и Trixie arm64; воспроизводимые .deb.
+- [x] DONE — CI package matrix Bookworm armhf/arm64 и Trixie arm64 проходит для WallVision HEAD 76ef991b.\n- [ ] TODO — release workflow, публикация воспроизводимых .deb и SHA256SUMS; проверка Cargo.lock/cargo test --locked.
 - [ ] TODO — проверить Cargo.lock и cargo test --locked в release workflow.
 - [ ] TODO — release notes, install/upgrade/rollback guide и checksums.
 - [ ] TODO — обновить документацию API, Web Manager, сети, Matter, HA и CEC.
@@ -118,3 +130,5 @@
 Формат: YYYY-MM-DDTHH:MM:SSZ — DONE — задача — commit/PR — проверка и результат.
 
 2026-12-05T10:40:15Z — DONE — создан единый TODO.md с правилами статусов, приоритетами, сетевым/USB/NAT backlog, Matter, Web Manager, Monitor и журналом — [commit 7477bc9](https://github.com/Shnyak/wallvision/commit/7477bc9c56f6e525d66547c32a5e0d08e92874ee) — файл создан в рабочей ветке; содержимое проверено чтением через GitHub API. CI файла документации отдельно не запускался.
+
+2026-12-05T10:50:47Z — DONE — синхронизирован верхний статус TODO с фактическим HEAD/PR/CI; зафиксированы частичные реализации Web Manager, ONVIF, auth, NetworkManager, Matter и Monitor без ложного закрытия незавершённых задач — HEAD WallVision 76ef991b; Monitor PR #9 HEAD 29162cabae — проверены GitHub PR metadata, CI job conclusions и связанные Issues. Обновлённый файл записан отдельным commit; аппаратная проверка не проводилась.
