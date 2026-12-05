@@ -6,10 +6,8 @@ use axum::{
     extract::{DefaultBodyLimit, Json, State},
     http::{header, HeaderValue, StatusCode},
     response::{IntoResponse, Response},
-    routing::post,
-    Router,
 };
-use openssl::base64::{decode_block, encode_block};
+use openssl::base64::decode_block;
 use serde::Deserialize;
 
 use crate::{
@@ -28,16 +26,7 @@ pub struct BackupRestoreRequest {
     backup_base64: String,
 }
 
-pub fn routes() -> Router<AppState> {
-    Router::new()
-        .route("/api/backup/export", post(export_backup))
-        .route(
-            "/api/backup/restore",
-            post(restore_backup).layer(DefaultBodyLimit::max(24 * 1024 * 1024)),
-        )
-}
-
-async fn export_backup(
+pub async fn export_backup(
     State(state): State<AppState>,
     Json(input): Json<BackupPassphrase>,
 ) -> Result<Response, ApiError> {
@@ -66,7 +55,7 @@ async fn export_backup(
     Ok(response)
 }
 
-async fn restore_backup(
+pub async fn restore_backup(
     State(state): State<AppState>,
     Json(input): Json<BackupRestoreRequest>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
@@ -91,12 +80,3 @@ async fn restore_backup(
     Ok(Json(serde_json::json!({"ok": true, "restart_required": true})))
 }
 
-#[allow(dead_code)]
-fn encode_backup_for_json(backup: &[u8]) -> String {
-    encode_block(backup)
-}
-
-#[allow(dead_code)]
-fn _response_type_anchor() {
-    let _ = Response::new(axum::body::Body::empty());
-}
