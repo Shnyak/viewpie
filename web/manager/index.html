@@ -137,6 +137,21 @@
           </form>
           <p id="settings-message" class="muted"></p>
         </div>
+        <section class="panel">
+          <h2>Резервная копия конфигурации</h2>
+          <p class="muted">Архив содержит настройки панелей и учётные данные камер в зашифрованном виде. Используйте отдельную парольную фразу не короче 12 символов и храните её отдельно от файла. При восстановлении WallVision повторно зашифрует RTSP-пароли ключом текущего устройства. После восстановления потребуется перезагрузка.</p>
+          <form id="backup-export-form" class="form-grid">
+            <label class="wide">Парольная фраза резервной копии<input id="backup-export-passphrase" type="password" minlength="12" maxlength="1024" autocomplete="new-password" required></label>
+            <div class="actions wide"><button type="submit">Скачать зашифрованную копию</button></div>
+          </form>
+          <hr>
+          <form id="backup-restore-form" class="form-grid">
+            <label class="wide">Файл резервной копии (.wvb)<input id="backup-file" type="file" accept=".wvb,application/octet-stream" required></label>
+            <label class="wide">Парольная фраза из резервной копии<input id="backup-restore-passphrase" type="password" minlength="12" maxlength="1024" autocomplete="new-password" required></label>
+            <div class="actions wide"><button type="submit" class="danger">Восстановить конфигурацию</button></div>
+          </form>
+          <p id="backup-message" class="muted" role="status"></p>
+        </section>
       </section>
 
       <section id="tab-network" class="tab-page" hidden>
