@@ -53,7 +53,14 @@ pub fn router(state: AppState) -> Router {
             "/api/network/forwarding",
             get(network::list_forwarding).post(network::add_forwarding),
         )
-        .route("/api/network/forwarding/:rule_id", axum::routing::delete(network::delete_forwarding))
+        .route(
+            "/api/network/forwarding/:rule_id",
+            axum::routing::delete(network::delete_forwarding),
+        )
+        .route(
+            "/api/network/forwarding/:rule_id/confirm",
+            post(network::confirm_forwarding),
+        )
         .route(
             "/api/network/profiles/:uuid",
             put(network::set_profile_priority).delete(network::delete_saved_profile),

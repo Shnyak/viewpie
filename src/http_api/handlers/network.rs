@@ -786,6 +786,7 @@ pub struct NetworkForwardingRequest {
     #[serde(default)]
     pub egress_mac: String,
     pub source_cidr: String,
+    pub confirmed: bool,
     pub protocol: String,
     pub external_port: u16,
     pub destination_ip: String,
@@ -814,6 +815,18 @@ pub struct NetworkForwardingListResponse {
 #[derive(Debug, Deserialize)]
 pub struct NetworkForwardingCreateResponse {
     pub rule: NetworkForwardingRule,
+    pub confirmation_token: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct NetworkForwardingConfirmRequest {
+    pub token: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct NetworkForwardingConfirmResponse {
+    pub confirmed: bool,
+    pub rule_id: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -846,5 +859,22 @@ pub async fn delete_forwarding(
 ) -> Result<Json<NetworkForwardingDeleteResponse>, ApiError> {
     Ok(Json(
         broker_request(json!({"op": "delete_forwarding", "rule_id": rule_id})).await?,
+    ))
+}
+
+
+/// Confirm an inbound DNAT rule after verifying reachability. Unconfirmed rules
+/// are removed automatically after the broker's 90-second deadline.
+pub async fn confirm_forwarding(
+    Path(rule_id): Path<String>,
+    Json(input): Json<NetworkForwardingConfirmRequest>,
+) -> Result<Json<NetworkForwardingConfirmResponse>, ApiError> {
+    Ok(Json(
+        broker_request(json!({
+            "op": "confirm_forwarding",
+            "rule_id": rule_id,
+            "token": input.token
+        }))
+        .await?,
     ))
 }
