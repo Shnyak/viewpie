@@ -360,22 +360,23 @@ pub async fn logout(headers: HeaderMap) -> Response {
     response
 }
 
+fn camera_write_route(method: &Method, path: &str) -> bool {
+    (method == Method::POST && path == "/api/cameras")
+        || (matches!(*method, Method::PUT | Method::DELETE)
+            && path
+                .strip_prefix("/api/cameras/")
+                .is_some_and(|name| !name.is_empty() && !name.contains('/')))
+}
+
 pub async fn require_api_token(request: Request<Body>, next: Next) -> Response {
     let method = request.method().clone();
     let path = request.uri().path().to_string();
-    // Apply the same-origin check before public auth routes as well. In
-    // particular, logout must not be triggerable cross-site (login CSRF and
-    // setup confusion are also avoided by treating every state-changing POST
-    // consistently).
     if method != Method::GET && !origin_is_same_origin(request.headers()) {
         return StatusCode::FORBIDDEN.into_response();
     }
     if public_manager_asset(&method, &path) || public_auth_route(&method, &path) {
         return next.run(request).await;
     }
-    // One-time setup is bootstrapped by the root-only service token. Once
-    // configured, browser sessions are used; the bearer token remains for CLI
-    // and existing Home Assistant clients.
     if method == Method::POST && path == "/api/auth/setup" {
         return if bearer_authorized(request.headers()) {
             next.run(request).await
@@ -383,18 +384,22 @@ pub async fn require_api_token(request: Request<Body>, next: Next) -> Response {
             ApiError::Unauthorized.into_response()
         };
     }
-    if bearer_authorized(request.headers()) || valid_session(request.headers()) {
-        next.run(request).await
-    } else {
-        ApiError::Unauthorized.into_response()
+    // The local video wall and normal Manager use do not depend on a password.
+    // Only camera configuration changes require an operator master session.
+    if camera_write_route(&method, &path)
+        && !bearer_authorized(request.headers())
+        && !valid_session(request.headers())
+    {
+        return ApiError::Unauthorized.into_response();
     }
+    next.run(request).await
 }
 
 #[cfg(test)]
 mod tests {
     use super::{
-        constant_time_eq, hex_decode, hex_encode, origin_is_same_origin, public_auth_route,
-        public_manager_asset,
+        camera_write_route, constant_time_eq, hex_decode, hex_encode, origin_is_same_origin,
+        public_auth_route, public_manager_asset,
     };
     use axum::http::{HeaderMap, HeaderValue, Method};
 
@@ -444,6 +449,17 @@ mod tests {
     #[test]
     fn requests_without_origin_remain_compatible_with_cli_clients() {
         assert!(origin_is_same_origin(&HeaderMap::new()));
+    }
+
+    #[test]
+    fn only_camera_configuration_mutations_require_master_session() {
+        assert!(camera_write_route(&Method::POST, "/api/cameras"));
+        assert!(camera_write_route(&Method::PUT, "/api/cameras/front"));
+        assert!(camera_write_route(&Method::DELETE, "/api/cameras/front"));
+        assert!(!camera_write_route(&Method::GET, "/api/cameras"));
+        assert!(!camera_write_route(&Method::POST, "/api/cameras/front/test"));
+        assert!(!camera_write_route(&Method::POST, "/api/panels"));
+        assert!(!camera_write_route(&Method::PUT, "/api/settings"));
     }
 
     #[test]

@@ -13,7 +13,7 @@
     <div id="connection" class="connection">Не подключено</div>
   </header>
   <main class="shell">
-    <section id="login" class="panel login-panel">
+    <section id="login" class="panel login-panel" hidden>
       <h1 id="auth-title">Вход в WallVision</h1>
       <p id="auth-description" class="muted">Введите мастер-пароль для управления видеостеной.</p>
       <form id="login-form">
@@ -23,6 +23,7 @@
         <input id="master-password" type="password" autocomplete="current-password" minlength="12" required>
         <button id="auth-submit" type="submit">Войти</button>
       </form>
+      <div class="actions"><button id="auth-cancel" class="secondary" type="button">Отмена</button></div>
       <p id="login-error" class="error" role="alert"></p>
     </section>
 
@@ -224,7 +225,7 @@
           <span class="status-pill">API доступен</span>
         </article>
       </section>
-      <footer><span>WallVision Manager</span><button id="logout" class="link-button">Отключиться</button></footer>
+      <footer><span>WallVision Manager</span><button id="logout" class="link-button">Заблокировать добавление камер</button></footer>
     </section>
     <div id="toast" class="toast" role="status"></div>
   </main>

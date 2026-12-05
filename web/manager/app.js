@@ -1,6 +1,8 @@
 (function () {
   "use strict";
-  var token = "";
+  var authConfigured = false;
+  var cameraSession = false;
+  var pendingCameraAuthorization = null;
   var editingCamera = null;
   var editingPanel = null;
   var networkDevices = [];
@@ -9,10 +11,11 @@
   var $ = function (id) { return document.getElementById(id); };
   var api = async function (path, options) {
     options = options || {};
-    options.headers = Object.assign({}, options.headers || {}, { "Authorization": "Bearer " + token });
+    options.headers = Object.assign({}, options.headers || {});
     if (options.body && !options.headers["Content-Type"]) options.headers["Content-Type"] = "application/json";
+    options.credentials = "same-origin";
     var response = await fetch(path, options);
-    if (response.status === 401) throw new Error("Неверный API-токен или истекла авторизация.");
+    if (response.status === 401) throw new Error("Для изменения списка камер требуется мастер-пароль.");
     var type = response.headers.get("content-type") || "";
     var body = type.indexOf("application/json") >= 0 ? await response.json() : await response.text();
     if (!response.ok) throw new Error((body && body.error) || (body && body.message) || ("HTTP " + response.status));
@@ -25,30 +28,43 @@
   };
   var showError = function (id, error) { $(id).textContent = error.message || String(error); };
   var connect = async function () {
-    token = "";
-    await api("/api/status");
     $("login").hidden = true;
     $("manager").hidden = false;
     $("connection").textContent = "Подключено";
     $("connection").classList.add("online");
     await refreshAll();
   };
+  var configureCameraAuthPrompt = function () {
+    $("token").hidden = authConfigured;
+    $("bootstrap-label").hidden = authConfigured;
+    $("token").required = !authConfigured;
+    $("master-password").value = "";
+    $("auth-title").textContent = authConfigured ? "Подтвердите изменение камер" : "Защита настроек камер";
+    $("auth-description").textContent = authConfigured
+      ? "Мастер-пароль нужен только для изменения списка камер."
+      : "Создайте мастер-пароль. Для первичной настройки потребуется одноразовый токен службы.";
+    $("auth-submit").textContent = authConfigured ? "Разрешить изменение камер" : "Создать мастер-пароль";
+    $("login").hidden = false;
+    $("manager").hidden = false;
+  };
+  var ensureCameraAuthorization = function () {
+    if (cameraSession) return Promise.resolve(true);
+    if (pendingCameraAuthorization) return pendingCameraAuthorization;
+    configureCameraAuthPrompt();
+    pendingCameraAuthorization = new Promise(function (resolve) {
+      window.resolveCameraAuthorization = resolve;
+    });
+    return pendingCameraAuthorization;
+  };
   var initializeAuth = async function () {
     try {
       var response = await fetch("/api/auth/status", { credentials: "same-origin" });
       var status = await response.json();
-      $("token").hidden = !!status.configured;
-      $("bootstrap-label").hidden = !!status.configured;
-      $("token").required = !status.configured;
-      $("auth-title").textContent = status.configured ? "Вход в WallVision" : "Первичная настройка WallVision";
-      $("auth-description").textContent = status.configured
-        ? "Введите мастер-пароль. Сессия будет действовать 12 часов."
-        : "Создайте мастер-пароль. Для первичной настройки потребуется одноразовый токен службы.";
-      $("auth-submit").textContent = status.configured ? "Войти" : "Создать мастер-пароль";
-      if (status.configured) {
-        try { await connect(); } catch (_) { /* no active session yet */ }
-      }
+      authConfigured = !!status.configured;
+      await connect();
     } catch (error) {
+      $("manager").hidden = false;
+      $("connection").textContent = "Нет связи";
       showError("login-error", error);
     }
   };
@@ -166,6 +182,7 @@
         var name = button.dataset.name;
         if (!window.confirm("Удалить камеру «" + name + "»? Камера, используемая панелями, не будет удалена.")) return;
         try {
+          if (!await ensureCameraAuthorization()) return;
           await api("/api/cameras/" + encodeURIComponent(name), { method: "DELETE" });
           await loadCameras(); await loadPanels(); await loadStatus(); toast("Камера удалена.");
         } catch (error) { toast(error.message, true); }
@@ -856,21 +873,38 @@
     event.preventDefault();
     $("login-error").textContent = "";
     var password = $("master-password").value;
-    var configured = $("token").hidden;
+    var isSetup = !authConfigured;
     try {
       var headers = { "Content-Type": "application/json" };
-      var path = configured ? "/api/auth/login" : "/api/auth/setup";
-      if (!configured) headers.Authorization = "Bearer " + $("token").value.trim();
+      var path = isSetup ? "/api/auth/setup" : "/api/auth/login";
+      if (isSetup) headers.Authorization = "Bearer " + $("token").value.trim();
       var response = await fetch(path, {
         method: "POST", credentials: "same-origin", headers: headers,
         body: JSON.stringify({ password: password })
       });
       var result = await response.json();
       if (!response.ok) throw new Error(result.error || result.message || ("HTTP " + response.status));
+      authConfigured = true;
+      cameraSession = true;
       $("master-password").value = "";
       $("token").value = "";
-      await connect();
-    } catch (error) { token = ""; showError("login-error", error); }
+      $("login").hidden = true;
+      if (window.resolveCameraAuthorization) {
+        window.resolveCameraAuthorization(true);
+        window.resolveCameraAuthorization = null;
+        pendingCameraAuthorization = null;
+      }
+    } catch (error) { showError("login-error", error); }
+  });
+  $("auth-cancel").addEventListener("click", function () {
+    $("master-password").value = "";
+    $("token").value = "";
+    $("login").hidden = true;
+    if (window.resolveCameraAuthorization) {
+      window.resolveCameraAuthorization(false);
+      window.resolveCameraAuthorization = null;
+      pendingCameraAuthorization = null;
+    }
   });
   $("refresh").addEventListener("click", function () { refreshAll().then(function () { toast("Данные обновлены."); }).catch(function (e) { toast(e.message, true); }); });
   $("network-refresh").addEventListener("click", function () { loadNetwork().catch(function (e) { toast(e.message, true); }); });
@@ -941,8 +975,9 @@
   });
   $("logout").addEventListener("click", async function () {
     try { await fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" }); } catch (_) {}
-    token = ""; $("manager").hidden = true; $("login").hidden = false;
-    $("connection").textContent = "Не подключено"; $("connection").classList.remove("online");
+    cameraSession = false;
+    $("login").hidden = true;
+    toast("Разрешение на изменение камер заблокировано.");
   });
   $("camera-add-toggle").addEventListener("click", function () {
     editingCamera = null;
@@ -960,6 +995,7 @@
     var name = $("camera-name").value.trim(), url = $("camera-url").value.trim(), full = $("camera-fullscreen").value.trim();
     var payload = { name: name, url: url, fullscreen_url: full || null, decoder: $("camera-decoder").value };
     try {
+      if (!await ensureCameraAuthorization()) return;
       if (editingCamera) await api("/api/cameras/" + encodeURIComponent(editingCamera), { method: "PUT", body: JSON.stringify(payload) });
       else await api("/api/cameras", { method: "POST", body: JSON.stringify(payload) });
       editingCamera = null; $("camera-form").reset(); $("camera-name").readOnly = false;
