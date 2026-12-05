@@ -592,7 +592,6 @@ fn t09_reload() {
     assert_eq!(r.status, 200);
 }
 
-
 #[test]
 fn t10_backup_export_restore_is_encrypted_non_cacheable_and_atomic_on_failure() {
     use openssl::base64::encode_block;
@@ -616,11 +615,10 @@ fn t10_backup_export_restore_is_encrypted_non_cacheable_and_atomic_on_failure() 
         export.headers.get("content-type").map(String::as_str),
         Some("application/octet-stream")
     );
-    assert!(
-        export.headers
-            .get("content-disposition")
-            .is_some_and(|value| value.contains("wallvision-backup.wvb"))
-    );
+    assert!(export
+        .headers
+        .get("content-disposition")
+        .is_some_and(|value| value.contains("wallvision-backup.wvb")));
     assert!(!export.raw_body.is_empty());
 
     // An unauthenticated browser/API client cannot export the private config.
@@ -633,7 +631,11 @@ fn t10_backup_export_restore_is_encrypted_non_cacheable_and_atomic_on_failure() 
         "/api/cameras",
         Some(r#"{"name":"backup_temp","url":"rtsp://127.0.0.1:1/temp"}"#),
     );
-    assert_eq!(create.status, 201, "temporary camera create failed: {}", create.body);
+    assert_eq!(
+        create.status, 201,
+        "temporary camera create failed: {}",
+        create.body
+    );
 
     let encoded = encode_block(&export.raw_body);
     let wrong_passphrase = serde_json::json!({
@@ -642,7 +644,10 @@ fn t10_backup_export_restore_is_encrypted_non_cacheable_and_atomic_on_failure() 
     })
     .to_string();
     let rejected = request("POST", "/api/backup/restore", Some(&wrong_passphrase));
-    assert_ne!(rejected.status, 200, "restore unexpectedly accepted a wrong passphrase");
+    assert_ne!(
+        rejected.status, 200,
+        "restore unexpectedly accepted a wrong passphrase"
+    );
 
     let mut damaged = export.raw_body.clone();
     let last = damaged.len() - 1;
@@ -653,11 +658,15 @@ fn t10_backup_export_restore_is_encrypted_non_cacheable_and_atomic_on_failure() 
     })
     .to_string();
     let rejected = request("POST", "/api/backup/restore", Some(&damaged_body));
-    assert_ne!(rejected.status, 200, "restore unexpectedly accepted a damaged archive");
+    assert_ne!(
+        rejected.status, 200,
+        "restore unexpectedly accepted a damaged archive"
+    );
 
-    let config_path = std::env::temp_dir()
-        .join(format!("wallvision-it-{}.yaml", std::process::id()));
-    let persisted = std::fs::read_to_string(&config_path).expect("read current config after failed restore");
+    let config_path =
+        std::env::temp_dir().join(format!("wallvision-it-{}.yaml", std::process::id()));
+    let persisted =
+        std::fs::read_to_string(&config_path).expect("read current config after failed restore");
     let persisted: serde_yaml::Value = serde_yaml::from_str(&persisted).unwrap();
     assert!(persisted["feeds"].get("backup_temp").is_some());
 
