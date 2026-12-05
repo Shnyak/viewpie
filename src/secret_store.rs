@@ -45,44 +45,155 @@ pub(crate) fn load_or_create_key(config_path: &str) -> Result<[u8; KEY_LEN], std
             "configuration directory does not exist",
         ));
     }
-    let dir = path.parent().expect("credential key always has a parent");
-    if fs::symlink_metadata(dir).is_ok_and(|m| m.file_type().is_symlink()) {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::PermissionDenied,
-            "unsafe key directory",
-        ));
-    }
-    fs::create_dir_all(dir)?;
+
     #[cfg(unix)]
     {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(dir, fs::Permissions::from_mode(0o700))?;
+        load_or_create_key_unix(&path)
     }
-    if fs::symlink_metadata(&path).is_ok_and(|m| m.file_type().is_symlink()) {
+    #[cfg(not(unix))]
+    {
+        load_or_create_key_portable(&path)
+    }
+}
+
+#[cfg(unix)]
+fn load_or_create_key_unix(path: &Path) -> Result<[u8; KEY_LEN], std::io::Error> {
+    use std::ffi::CString;
+    use std::io::{Read, Write};
+    use std::os::fd::{AsRawFd, FromRawFd};
+    use std::os::unix::ffi::OsStrExt;
+
+    let dir = path.parent().expect("credential key always has a parent");
+    fs::create_dir_all(dir)?;
+
+    // Pin the directory with an fd and reject symlinks. All key operations below
+    // are relative to this fd, so replacing a path component cannot redirect them.
+    let dir_name = CString::new(dir.as_os_str().as_bytes()).map_err(|_| {
+        std::io::Error::new(std::io::ErrorKind::InvalidInput, "invalid key directory path")
+    })?;
+    let dir_fd = unsafe {
+        libc::open(
+            dir_name.as_ptr(),
+            libc::O_RDONLY | libc::O_DIRECTORY | libc::O_CLOEXEC | libc::O_NOFOLLOW,
+        )
+    };
+    if dir_fd < 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    let dir_file = unsafe { std::fs::File::from_raw_fd(dir_fd) };
+    let mut dir_stat = unsafe { std::mem::zeroed::<libc::stat>() };
+    if unsafe { libc::fstat(dir_file.as_raw_fd(), &mut dir_stat) } != 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    if (dir_stat.st_mode & libc::S_IFMT) != libc::S_IFDIR
+        || dir_stat.st_uid != unsafe { libc::geteuid() }
+    {
         return Err(std::io::Error::new(
             std::io::ErrorKind::PermissionDenied,
-            "unsafe key file",
+            "unsafe key directory owner or type",
         ));
     }
-    match OpenOptions::new().read(true).open(&path) {
+    if dir_stat.st_mode & 0o777 != 0o700
+        && unsafe { libc::fchmod(dir_file.as_raw_fd(), 0o700) } != 0
+    {
+        return Err(std::io::Error::last_os_error());
+    }
+
+    let file_name = path.file_name().ok_or_else(|| {
+        std::io::Error::new(std::io::ErrorKind::InvalidInput, "invalid key file name")
+    })?;
+    let file_name = CString::new(file_name.as_bytes()).map_err(|_| {
+        std::io::Error::new(std::io::ErrorKind::InvalidInput, "invalid key file name")
+    })?;
+
+    let mut key = [0u8; KEY_LEN];
+    let existing_fd = unsafe {
+        libc::openat(
+            dir_file.as_raw_fd(),
+            file_name.as_ptr(),
+            libc::O_RDONLY | libc::O_CLOEXEC | libc::O_NOFOLLOW | libc::O_NONBLOCK,
+        )
+    };
+    if existing_fd >= 0 {
+        let mut file = unsafe { std::fs::File::from_raw_fd(existing_fd) };
+        let metadata = file.metadata()?;
+        if !metadata.is_file()
+            || metadata.uid() != unsafe { libc::geteuid() }
+            || metadata.mode() & 0o777 != 0o600
+        {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::PermissionDenied,
+                "unsafe key file owner, type or permissions",
+            ));
+        }
+        let mut bytes = Vec::new();
+        file.read_to_end(&mut bytes)?;
+        if bytes.len() != KEY_LEN {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                "invalid key length",
+            ));
+        }
+        key.copy_from_slice(&bytes);
+        return Ok(key);
+    }
+
+    let open_error = std::io::Error::last_os_error();
+    if open_error.kind() != std::io::ErrorKind::NotFound {
+        return Err(open_error);
+    }
+
+    rand_bytes(&mut key).map_err(|_| std::io::Error::other("key generation failed"))?;
+    let created_fd = unsafe {
+        libc::openat(
+            dir_file.as_raw_fd(),
+            file_name.as_ptr(),
+            libc::O_WRONLY
+                | libc::O_CREAT
+                | libc::O_EXCL
+                | libc::O_CLOEXEC
+                | libc::O_NOFOLLOW
+                | libc::O_NONBLOCK,
+            0o600 as libc::mode_t,
+        )
+    };
+    if created_fd < 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    let mut file = unsafe { std::fs::File::from_raw_fd(created_fd) };
+    let write_result = (|| -> std::io::Result<()> {
+        file.write_all(&key)?;
+        file.sync_all()?;
+        dir_file.sync_all()?;
+        Ok(())
+    })();
+    if let Err(error) = write_result {
+        drop(file);
+        unsafe {
+            libc::unlinkat(dir_file.as_raw_fd(), file_name.as_ptr(), 0);
+        }
+        return Err(error);
+    }
+    Ok(key)
+}
+
+#[cfg(unix)]
+use std::os::unix::fs::MetadataExt;
+
+#[cfg(not(unix))]
+fn load_or_create_key_portable(path: &Path) -> Result<[u8; KEY_LEN], std::io::Error> {
+    let dir = path.parent().expect("credential key always has a parent");
+    fs::create_dir_all(dir)?;
+    if fs::symlink_metadata(dir)?.file_type().is_symlink()
+        || fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink())
+    {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::PermissionDenied,
+            "unsafe key path",
+        ));
+    }
+    match OpenOptions::new().read(true).open(path) {
         Ok(mut file) => {
-            let metadata = file.metadata()?;
-            if !metadata.is_file() {
-                return Err(std::io::Error::new(
-                    std::io::ErrorKind::InvalidData,
-                    "invalid key file",
-                ));
-            }
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt;
-                if metadata.permissions().mode() & 0o777 != 0o600 {
-                    return Err(std::io::Error::new(
-                        std::io::ErrorKind::PermissionDenied,
-                        "unsafe key permissions",
-                    ));
-                }
-            }
             let mut bytes = Vec::new();
             file.read_to_end(&mut bytes)?;
             if bytes.len() != KEY_LEN {
@@ -98,17 +209,9 @@ pub(crate) fn load_or_create_key(config_path: &str) -> Result<[u8; KEY_LEN], std
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
             let mut key = [0u8; KEY_LEN];
             rand_bytes(&mut key).map_err(|_| std::io::Error::other("key generation failed"))?;
-            let mut options = OpenOptions::new();
-            options.write(true).create_new(true);
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::OpenOptionsExt;
-                options.mode(0o600);
-            }
-            let mut file = options.open(&path)?;
+            let mut file = OpenOptions::new().write(true).create_new(true).open(path)?;
             file.write_all(&key)?;
             file.sync_all()?;
-            drop(file);
             fs::File::open(dir)?.sync_all()?;
             Ok(key)
         }
