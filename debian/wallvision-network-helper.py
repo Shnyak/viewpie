@@ -847,6 +847,15 @@ def restore_forwarding():
     return {"restored": restored}
 
 
+def remove_all_network_state():
+    STATE_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
+    for path in list(STATE_DIR.glob("*.json")):
+        transaction_id = path.stem
+        if TXN_RE.fullmatch(transaction_id):
+            rollback_transaction(transaction_id)
+    return remove_all_forwarding()
+
+
 def remove_all_forwarding():
     state = read_forwarding_state()
     removed = 0
@@ -911,8 +920,8 @@ def main():
     if sys.argv[1:] == ["--restore-forwarding"]:
         restore_forwarding()
         return 0
-    if sys.argv[1:] == ["--remove-forwarding"]:
-        remove_all_forwarding()
+    if sys.argv[1:] == ["--remove-network-state"]:
+        remove_all_network_state()
         return 0
     server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM, fileno=os.dup(3))
     connection, _address = server.accept()

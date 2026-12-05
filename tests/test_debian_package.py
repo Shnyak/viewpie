@@ -40,7 +40,7 @@ class DebianIdentityTests(unittest.TestCase):
 
     def test_remove_script_cleans_wallvision_owned_forwarding(self):
         prerm = self.read("debian/prerm")
-        self.assertIn("--remove-forwarding", prerm)
+        self.assertIn("--remove-network-state", prerm)
         self.assertIn("wallvision-network.socket", prerm)
 
     def test_network_broker_is_packaged_and_socket_activated(self):

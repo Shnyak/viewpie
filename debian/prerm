@@ -8,7 +8,7 @@ case "$1" in
             systemctl stop wallvision-network.socket wallvision-network.service wallvision-network-restore.service 2>/dev/null || true
         fi
         if [ -x /usr/lib/wallvision/network-helper.py ]; then
-            /usr/bin/python3 /usr/lib/wallvision/network-helper.py --remove-forwarding
+            /usr/bin/python3 /usr/lib/wallvision/network-helper.py --remove-network-state
         fi
         ;;
 esac
