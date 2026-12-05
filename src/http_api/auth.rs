@@ -197,7 +197,7 @@ fn constant_time_eq(expected: &[u8], supplied: &[u8]) -> bool {
 
 /// Explicit Bearer-token check retained for restart/update handlers and external clients.
 pub fn authorize(headers: &HeaderMap) -> Result<(), ApiError> {
-    if bearer_authorized(headers) {
+    if bearer_authorized(headers) || valid_session(headers) {
         Ok(())
     } else {
         Err(ApiError::Unauthorized)
