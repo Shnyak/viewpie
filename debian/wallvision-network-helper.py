@@ -676,7 +676,7 @@ def forwarding_comment(rule_id):
 
 def nft_rule_handle(chain, comment):
     output = run_exec([NFT, "-a", "list", "chain", "ip", "wallvision", chain], timeout=10, check=False)
-    match = re.search(r'comment\\s+"' + re.escape(comment) + r'".*?#\\s*handle\\s+(\\d+)', output)
+    match = re.search(r'comment\s+"' + re.escape(comment) + r'".*?#\s*handle\s+(\d+)', output)
     return match.group(1) if match else None
 
 
@@ -787,8 +787,7 @@ def restore_forwarding():
     state = read_forwarding_state()
     if not state["rules"]:
         return {"restored": 0}
-    if state.get("ip_forward_changed"):
-        set_ip_forward("1")
+    set_ip_forward("1")
     ensure_nft_chains()
     restored = 0
     for rule in state["rules"]:

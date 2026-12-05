@@ -166,11 +166,57 @@ class NetworkBrokerTests(unittest.TestCase):
                     "op": "set_profile_priority", "uuid": profile["uuid"], "priority": 50
                 })
 
+    def test_forwarding_validation_rejects_unsafe_targets_and_ports(self):
+        base = {
+            "op": "add_forwarding", "ingress_interface": "eth0", "ingress_mac": "",
+            "egress_interface": "eth1", "egress_mac": "", "protocol": "tcp",
+            "external_port": 8554, "destination_ip": "192.168.1.50", "destination_port": 554,
+        }
+        self.assertEqual(helper.validate_forwarding_request(base)["destination_ip"], "192.168.1.50")
+        for patch_values in (
+            {"external_port": 0}, {"destination_port": 65536},
+            {"destination_ip": "8.8.8.8"}, {"protocol": "icmp"},
+            {"ingress_interface": "eth1"},
+        ):
+            with self.assertRaises(helper.BrokerError):
+                helper.validate_forwarding_request({**base, **patch_values})
+
     def test_active_saved_profile_cannot_be_deleted(self):
         with patch.object(helper, "owned_profile", return_value={"uuid": "11111111-2222-3333-4444-555555555555", "active": True}), patch.object(helper, "run_exec") as run:
             with self.assertRaises(helper.BrokerError):
                 helper.delete_profile({"op": "delete_profile", "uuid": "11111111-2222-3333-4444-555555555555"})
             run.assert_not_called()
+
+    def test_add_forwarding_tracks_sysctl_and_does_not_flush_other_rules(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            sysctl = root / "ip_forward"
+            sysctl.write_text("0", encoding="ascii")
+            state_path = root / "forwarding.json"
+            commands = []
+            def fake_run(command, **_kwargs):
+                commands.append(list(command))
+                if command[1:4] == ["-4", "route", "get"]:
+                    return "192.168.1.50 dev eth1 src 192.168.1.2"
+                return ""
+            with patch.object(helper, "IP_FORWARD_PATH", sysctl), \
+                 patch.object(helper, "FORWARDING_STATE_PATH", state_path), \
+                 patch.object(helper, "device_snapshot", return_value={
+                     "kind": "ethernet", "mac": "aa:bb:cc:dd:ee:ff", "connection_uuid": ""
+                 }), patch.object(helper, "run_exec", side_effect=fake_run):
+                result = helper.add_forwarding({
+                    "op": "add_forwarding", "ingress_interface": "eth0",
+                    "ingress_mac": "aa:bb:cc:dd:ee:ff", "egress_interface": "eth1",
+                    "egress_mac": "aa:bb:cc:dd:ee:ff", "protocol": "tcp",
+                    "external_port": 8554, "destination_ip": "192.168.1.50",
+                    "destination_port": 554,
+                })
+            self.assertTrue(result["rule"]["id"])
+            self.assertEqual(sysctl.read_text(encoding="ascii"), "1\n")
+            state = json.loads(state_path.read_text(encoding="utf-8"))
+            self.assertTrue(state["ip_forward_changed"])
+            self.assertFalse(any("flush" in command for command in commands))
+            self.assertTrue(any(command[:4] == [helper.NFT, "add", "rule", "ip"] for command in commands))
 
     def test_rollback_restores_previous_profile_and_removes_candidate(self):
         with tempfile.TemporaryDirectory() as temporary:
