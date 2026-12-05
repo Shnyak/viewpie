@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Web Manager authentication: one-time master-password setup, PBKDF2 password
-//! verification, expiring HttpOnly sessions, and legacy bearer-token access.
+//! verification, expiring HttpOnly sessions, and bearer-token access.
 use std::{
     collections::HashMap,
     fs::{self, OpenOptions},
@@ -27,7 +27,6 @@ use tokio::sync::Mutex as AsyncMutex;
 use crate::http_api::errors::ApiError;
 
 pub const TOKEN_ENV: &str = "WALLVISION_RESTART_TOKEN";
-pub const LEGACY_TOKEN_ENV: &str = "VIEWPIE_RESTART_TOKEN";
 const SESSION_COOKIE: &str = "wallvision_session";
 const PASSWORD_ITERATIONS: usize = 600_000;
 const SESSION_TTL: Duration = Duration::from_secs(12 * 60 * 60);
@@ -62,9 +61,7 @@ fn auth_file() -> PathBuf {
 }
 
 fn restart_token() -> Option<String> {
-    std::env::var(TOKEN_ENV)
-        .or_else(|_| std::env::var(LEGACY_TOKEN_ENV))
-        .ok()
+    std::env::var(TOKEN_ENV).ok()
 }
 
 pub fn token_configured() -> bool {

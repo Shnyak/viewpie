@@ -1,10 +1,9 @@
 // This file contains modifications generated with assistance from Qwen AI
-// Original project: https://github.com/snoack/viewpie
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! YAML configuration for viewpie (fork with panels & dynamic settings).
+//! YAML configuration for WallVision camera panels and display settings.
 //!
-//! The configuration format is a superset of the original `viewpie` format:
+//! The configuration format defines WallVision feeds, panels and display settings:
 //!
 //! ```yaml
 //! display:
@@ -81,7 +80,7 @@ pub struct FeedConfig {
     pub decoder: DecoderPreference,
 }
 
-/// Screen state policy applied after Viewpie startup and physical display reconnect.
+/// Screen state policy applied after WallVision startup and physical display reconnect.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum ScreenBootMode {
@@ -776,7 +775,7 @@ panels:
     fn atomic_save_round_trips_and_keeps_credentials_private() {
         let cfg = Config::from_yaml(SAMPLE).unwrap();
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("viewpie.yaml");
+        let path = dir.path().join("wallvision.yaml");
         cfg.save_atomic(path.to_str().unwrap()).unwrap();
 
         let loaded = Config::load(path.to_str().unwrap()).unwrap();
@@ -793,7 +792,7 @@ panels:
     #[test]
     fn atomic_save_rejects_invalid_config_without_replacing_existing_file() {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("viewpie.yaml");
+        let path = dir.path().join("wallvision.yaml");
         std::fs::write(&path, "keep this file").unwrap();
 
         let mut cfg = Config::from_yaml(SAMPLE).unwrap();
@@ -805,7 +804,7 @@ panels:
     #[test]
     fn atomic_save_does_not_leave_temporary_file_on_failure() {
         let dir = tempfile::tempdir().unwrap();
-        let missing_parent = dir.path().join("missing").join("viewpie.yaml");
+        let missing_parent = dir.path().join("missing").join("wallvision.yaml");
         let cfg = Config::from_yaml(SAMPLE).unwrap();
         assert!(cfg.save_atomic(missing_parent.to_str().unwrap()).is_err());
         assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
