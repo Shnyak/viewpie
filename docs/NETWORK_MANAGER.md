@@ -57,8 +57,10 @@ A network change is a transaction, not a fire-and-forget command:
    WallVision restores the previous connection and removes only its candidate.
 
 The browser may lose its connection when the address changes. If confirmation
-is not completed, the timer restores the previous profile. Uninstall also
-stops new broker requests and rolls back pending network transactions.
+is not completed, the timer restores the previous profile. The boot restore
+service also rolls back any profile transaction that remained pending across a
+power loss. Uninstall stops new broker requests and rolls back pending network
+transactions.
 
 ## Camera discovery
 

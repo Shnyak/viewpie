@@ -71,6 +71,10 @@ class DebianIdentityTests(unittest.TestCase):
         self.assertIn("confirmation_token", handler)
         self.assertIn("/api/network/forwarding/:rule_id/confirm", routes)
 
+    def test_boot_restore_service_rolls_back_pending_network_state(self):
+        service = self.read("debian/wallvision-network-restore.service")
+        self.assertIn("--restore-network-state", service)
+
     def test_remove_script_cleans_wallvision_owned_forwarding(self):
         prerm = self.read("debian/prerm")
         self.assertIn("--remove-network-state", prerm)

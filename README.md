@@ -181,7 +181,7 @@ Only the static Manager shell and login/status endpoints are public. API actions
 
 The camera discovery page sends bounded ONVIF WS-Discovery through a selected adapter. If no primary subnet is entered, the adapter subnet is derived automatically; additional CIDRs filter returned addresses. This is multicast discovery, not an arbitrary unicast port scan or NVR channel enumeration.
 
-The staged NetworkManager work adds independent Ethernet/Wi-Fi configuration, open/WPA2/WPA3-SAE profiles, DHCP/static IPv4/IPv6, DNS, gateways, route metrics/static routes and saved-profile priorities. Mutations use a root-owned broker with SO_PEERCRED authorization and a 90-second confirm-or-rollback transaction. Wi-Fi secrets are stored only in root-owned NetworkManager keyfiles.
+The staged NetworkManager work adds independent Ethernet/Wi-Fi configuration, open/WPA2/WPA3-SAE profiles, DHCP/static IPv4/IPv6, DNS, gateways, route metrics/static routes and saved-profile priorities. Mutations use a root-owned broker with SO_PEERCRED authorization and a 90-second confirm-or-rollback transaction. Pending profile changes are also rolled back on boot after a power loss. Wi-Fi secrets are stored only in root-owned NetworkManager keyfiles.
 
 Optional camera port forwarding is explicit and off by default. It uses a dedicated nftables table, requires a source CIDR and selected ingress/egress interfaces, and tracks/restores the IPv4 forwarding sysctl. It is inbound DNAT, not inter-interface routing and not WallVision's own RTSP playback. New rules require a separate confirmation within 90 seconds or they are automatically removed. Install nftables only if this optional feature is needed.
 
