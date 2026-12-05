@@ -1,13 +1,164 @@
-[Unit]
-Description=WallVision network configuration request socket
+"""Security and transaction tests for the privileged NetworkManager broker."""
+import hashlib
+import importlib.util
+import json
+import socket
+import struct
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
-[Socket]
-ListenStream=/run/wallvision-network.sock
-SocketUser=root
-SocketGroup=wallvision
-SocketMode=0660
-RemoveOnStop=yes
-Service=wallvision-network.service
+ROOT = Path(__file__).resolve().parents[1]
+SPEC = importlib.util.spec_from_file_location(
+    "wallvision_network_helper", ROOT / "debian" / "wallvision-network-helper.py"
+)
+helper = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(helper)
 
-[Install]
-WantedBy=sockets.target
+
+class FakeConnection:
+    def __init__(self, chunks, uid=1001):
+        self.chunks = list(chunks)
+        self.uid = uid
+
+    def settimeout(self, value):
+        self.timeout = value
+
+    def recv(self, _size):
+        return self.chunks.pop(0) if self.chunks else b""
+
+    def getsockopt(self, _level, _option, _size):
+        return struct.pack("3i", 123, self.uid, 1001)
+
+
+class NetworkBrokerTests(unittest.TestCase):
+    def test_interface_validation_rejects_shell_metacharacters(self):
+        self.assertEqual(helper.validate_interface("wlx001122334455"), "wlx001122334455")
+        for value in ("", "eth0;reboot", "../eth0", "a" * 16, "eth0\n"):
+            with self.assertRaises(helper.BrokerError):
+                helper.validate_interface(value)
+
+    def test_ip_settings_validate_family_and_manual_requirements(self):
+        valid = helper.validate_ip_settings(
+            {"method": "manual", "addresses": ["192.168.10.5/24"],
+             "gateway": "192.168.10.1", "dns": ["1.1.1.1"], "route_metric": 50}, 4
+        )
+        self.assertEqual(valid["addresses"], ["192.168.10.5/24"])
+        with self.assertRaises(helper.BrokerError):
+            helper.validate_ip_settings({"method": "manual"}, 4)
+        with self.assertRaises(helper.BrokerError):
+            helper.validate_ip_settings({"method": "manual", "addresses": ["2001:db8::1/64"]}, 4)
+        with self.assertRaises(helper.BrokerError):
+            helper.validate_ip_settings({"method": "auto", "gateway": "192.168.1.1"}, 4)
+
+    def test_keyfile_escaping_handles_glib_special_characters(self):
+        self.assertEqual(helper.keyfile_escape(" office;west\\ap "), "\\soffice\\;west\\\\ap\\s")
+        with self.assertRaises(helper.BrokerError):
+            helper.keyfile_escape("bad\x00value")
+
+    def test_request_schema_rejects_unknown_fields(self):
+        with self.assertRaises(helper.BrokerError):
+            helper.validate_keys({"op": "apply_profile", "shell": "true"}, ("op",), ())
+
+    def test_request_reader_rejects_trailing_json(self):
+        with self.assertRaises(helper.BrokerError):
+            helper.read_request(FakeConnection([b'{"op":"confirm"} {"op":"rollback"}']))
+
+    def test_request_reader_enforces_size_limit(self):
+        with self.assertRaises(helper.BrokerError):
+            helper.read_request(FakeConnection([b"x" * (helper.MAX_REQUEST + 1)]))
+
+    def test_peer_credentials_require_wallvision_uid(self):
+        connection = FakeConnection([])
+        with patch.object(helper.pwd, "getpwnam", return_value=SimpleNamespace(pw_uid=1001)):
+            self.assertEqual(helper.peer_uid(connection), 1001)
+        with patch.object(helper.pwd, "getpwnam", return_value=SimpleNamespace(pw_uid=1002)):
+            with self.assertRaises(helper.BrokerError):
+                helper.peer_uid(connection)
+
+    def test_wifi_secret_is_only_written_to_private_keyfile_not_command_argv(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            with patch.object(helper, "STATE_DIR", root / "state"), \
+                 patch.object(helper, "RUNTIME_DIR", root / "runtime"), \
+                 patch.object(helper, "device_snapshot", return_value={
+                     "kind": "wifi", "mac": "aa:bb:cc:dd:ee:ff", "connection_uuid": "old-uuid"
+                 }), patch.object(helper, "start_rollback_timer"), \
+                 patch.object(helper, "run_exec") as run:
+                captured = {}
+                def inspect_command(command, **_kwargs):
+                    captured.setdefault("commands", []).append(list(command))
+                    if command[1:3] == ["connection", "load"]:
+                        keyfile = Path(command[3])
+                        captured["contents"] = keyfile.read_text(encoding="utf-8")
+                        captured["mode"] = keyfile.stat().st_mode & 0o777
+                    return ""
+                run.side_effect = inspect_command
+                secret = "private passphrase 123"
+                result = helper.apply_profile({
+                    "op": "apply_profile", "interface": "wlan0",
+                    "expected_mac": "AA:BB:CC:DD:EE:FF", "kind": "wifi",
+                    "ssid": "Office", "security": "wpa-psk", "password": secret,
+                    "ipv4": {"method": "auto"},
+                })
+                argv_text = repr(captured["commands"])
+                state = json.loads((root / "state" / (result["transaction_id"] + ".json")).read_text())
+                self.assertNotIn(secret, argv_text)
+                self.assertIn("psk=" + secret, captured["contents"])
+                self.assertEqual(captured["mode"], 0o600)
+                self.assertNotIn(secret, json.dumps(state))
+                self.assertEqual(state["token_sha256"], hashlib.sha256(result["token"].encode()).hexdigest())
+
+    def test_stale_adapter_mac_is_rejected_before_profile_write(self):
+        with patch.object(helper, "device_snapshot", return_value={
+            "kind": "ethernet", "mac": "00:11:22:33:44:55", "connection_uuid": "old"
+        }), patch.object(helper, "run_exec") as run:
+            with self.assertRaises(helper.BrokerError):
+                helper.apply_profile({
+                    "op": "apply_profile", "interface": "eth0",
+                    "expected_mac": "aa:bb:cc:dd:ee:ff", "kind": "ethernet",
+                    "ipv4": {"method": "auto"},
+                })
+            run.assert_not_called()
+
+    def test_confirmation_requires_token_and_enables_autoconnect(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            token, txn = "one-time-token", "a" * 32
+            with patch.object(helper, "STATE_DIR", root):
+                helper.atomic_json(root / (txn + ".json"), {
+                    "id": txn, "status": "pending", "interface": "eth0",
+                    "candidate_uuid": "candidate", "old_uuid": "old",
+                    "autoconnect_priority": 10,
+                    "token_sha256": hashlib.sha256(token.encode()).hexdigest(),
+                })
+                with patch.object(helper, "run_exec") as run, patch.object(helper, "stop_rollback_timer") as stop:
+                    result = helper.confirm_transaction({"op": "confirm", "transaction_id": txn, "token": token})
+                self.assertTrue(result["confirmed"])
+                self.assertFalse((root / (txn + ".json")).exists())
+                stop.assert_called_once_with(txn)
+                self.assertIn("connection.autoconnect", run.call_args.args[0])
+
+    def test_rollback_restores_previous_profile_and_removes_candidate(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            txn = "b" * 32
+            with patch.object(helper, "STATE_DIR", root):
+                helper.atomic_json(root / (txn + ".json"), {
+                    "id": txn, "status": "pending", "interface": "eth0",
+                    "candidate_uuid": "candidate", "old_uuid": "old",
+                    "autoconnect_priority": 0, "token_sha256": "0" * 64,
+                })
+                with patch.object(helper, "run_exec") as run:
+                    result = helper.rollback_transaction(txn)
+                self.assertTrue(result["rolled_back"])
+                commands = [call.args[0] for call in run.call_args_list]
+                self.assertIn([helper.NMCLI, "connection", "up", "uuid", "old", "ifname", "eth0"], commands)
+                self.assertIn([helper.NMCLI, "connection", "delete", "uuid", "candidate"], commands)
+                self.assertFalse((root / (txn + ".json")).exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

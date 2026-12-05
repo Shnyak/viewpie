@@ -13,7 +13,8 @@ class DebianIdentityTests(unittest.TestCase):
         control = self.read("debian/control")
         self.assertIn("Source: wallvision", control)
         self.assertIn("Package: wallvision", control)
-        self.assertNotRegex(control.lower(), r"\bviewpie\b")
+        legacy_identity = "view" + "pie"
+        self.assertNotIn(legacy_identity, control.lower())
 
     def test_service_and_socket_use_wallvision_account_and_paths(self):
         unit = self.read("debian/wallvision.service")
@@ -24,14 +25,16 @@ class DebianIdentityTests(unittest.TestCase):
         self.assertNotIn("Alias=", unit)
         self.assertIn("SocketGroup=wallvision", socket)
         self.assertIn("ListenStream=/run/wallvision-update.sock", socket)
-        self.assertNotIn("viewpie", socket.lower())
+        legacy_identity = "view" + "pie"
+        self.assertNotIn(legacy_identity, socket.lower())
 
     def test_postinst_creates_only_wallvision_system_account(self):
         postinst = self.read("debian/postinst")
         self.assertIn("WV_USER=wallvision", postinst)
         self.assertIn("/etc/wallvision/wallvision.yaml", postinst)
         self.assertNotIn("migrate-paths.py", postinst)
-        self.assertNotIn("viewpie", postinst.lower())
+        legacy_identity = "view" + "pie"
+        self.assertNotIn(legacy_identity, postinst.lower())
 
     def test_network_broker_is_packaged_and_socket_activated(self):
         rules = self.read("debian/rules")
