@@ -3,6 +3,7 @@
   var token = "";
   var editingCamera = null;
   var editingPanel = null;
+  var networkDevices = [];
   var $ = function (id) { return document.getElementById(id); };
   var api = async function (path, options) {
     options = options || {};
@@ -254,20 +255,22 @@
   var loadNetwork = async function () {
     var data = await api("/api/network");
     $("network-message").textContent = data.message || (data.available ? "NetworkManager доступен. Показаны все обнаруженные адаптеры." : "NetworkManager недоступен.");
-    var devices = data.devices || [];
-    var wifiDevices = devices.filter(function (device) {
-      return device.kind === "wifi" && device.state !== "не обнаружен";
+    networkDevices = data.devices || [];
+    var configurable = networkDevices.filter(function (device) {
+      return (device.kind === "wifi" || device.kind === "ethernet") && device.state !== "не обнаружен";
     });
+    var wifiDevices = configurable.filter(function (device) { return device.kind === "wifi"; });
     var wifiSelect = $("wifi-interface");
-    var previous = wifiSelect.value;
+    var previousWifi = wifiSelect.value;
     wifiSelect.innerHTML = wifiDevices.map(function (device) {
-      return '<option value="' + escapeHtml(device.interface) + '">' +
+      return '<option value="' + escapeAttr(device.interface) + '">' +
         escapeHtml(device.interface + (device.mac ? " · " + device.mac : "")) + '</option>';
     }).join("");
-    if (wifiDevices.some(function (device) { return device.interface === previous; })) wifiSelect.value = previous;
+    if (wifiDevices.some(function (device) { return device.interface === previousWifi; })) wifiSelect.value = previousWifi;
     $("wifi-scan").disabled = wifiDevices.length === 0;
-    $("network-devices").innerHTML = devices.map(function (device) {
+    $("network-devices").innerHTML = networkDevices.map(function (device) {
       var label = device.kind === "wifi" ? "Wi-Fi" : device.kind === "ethernet" ? "Ethernet" : device.kind;
+      var canConfigure = device.state !== "не обнаружен" && (device.kind === "wifi" || device.kind === "ethernet");
       return '<article class="list-item"><div><strong>' + escapeHtml(label + " · " + device.interface) + '</strong><small>' +
         escapeHtml(device.state) + (device.connection ? " · " + escapeHtml(device.connection) : "") + '</small>' +
         (device.mac ? '<small>MAC: ' + escapeHtml(device.mac) + '</small>' : '') +
@@ -276,9 +279,151 @@
         (device.wifi_signal != null ? '<small>Сигнал Wi-Fi: ' + escapeHtml(device.wifi_signal + "%") + '</small>' : '') +
         (device.wifi_security ? '<small>Защита Wi-Fi: ' + escapeHtml(device.wifi_security) + '</small>' : '') +
         '<small>IP: ' + escapeHtml((device.addresses || []).join(", ") || "—") + '</small>' +
-        '<small>Шлюз: ' + escapeHtml(device.gateway || "—") + '</small></div></article>';
+        '<small>Шлюз: ' + escapeHtml(device.gateway || "—") + '</small></div>' +
+        (canConfigure ? '<button type="button" class="secondary" data-network-interface="' + escapeAttr(device.interface) + '">Настроить</button>' : '') +
+        '</article>';
     }).join("") || '<p class="muted">NetworkManager не обнаружил сетевых интерфейсов.</p>';
     if (!wifiDevices.length) $("wifi-networks").innerHTML = '<p class="muted">Wi-Fi адаптеры не обнаружены.</p>';
+  };
+  var openNetworkConfig = function (device, ssid, security) {
+    if (!device) return;
+    $("network-config-form").reset();
+    $("network-config-interface").value = device.interface;
+    $("network-config-kind").value = device.kind;
+    $("network-config-mac").value = device.mac || "";
+    $("network-config-ssid").value = ssid || device.ssid || "";
+    $("network-config-security").value = security || (device.wifi_security ? "wpa-psk" : "open");
+    $("network-ipv4-method").value = "auto";
+    $("network-ipv6-method").value = "auto";
+    $("network-ipv4-metric").value = "100";
+    $("network-ipv6-metric").value = "100";
+    $("network-config-error").textContent = "";
+    var isWifi = device.kind === "wifi";
+    $("network-ssid-wrap").hidden = !isWifi;
+    $("network-security-wrap").hidden = !isWifi;
+    $("network-password-wrap").hidden = !isWifi || $("network-config-security").value !== "wpa-psk";
+    $("network-config-form").hidden = false;
+    $("network-config-form").scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+  var parseNetworkList = function (value) {
+    return value.split(/[,\n]/).map(function (item) { return item.trim(); }).filter(Boolean);
+  };
+  var updateNetworkIpFields = function () {
+    var v4 = $("network-ipv4-method").value === "manual";
+    var v6 = $("network-ipv6-method").value === "manual";
+    $("network-ipv4-addresses").disabled = !v4;
+    $("network-ipv4-gateway").disabled = !v4;
+    $("network-ipv4-dns").disabled = !v4;
+    $("network-ipv4-metric").disabled = $("network-ipv4-method").value === "disabled";
+    $("network-ipv6-addresses").disabled = !v6;
+    $("network-ipv6-gateway").disabled = !v6;
+    $("network-ipv6-dns").disabled = !v6;
+    $("network-ipv6-metric").disabled = $("network-ipv6-method").value === "ignore";
+  };
+  var submitNetworkConfig = async function (event) {
+    event.preventDefault();
+    $("network-config-error").textContent = "";
+    var kind = $("network-config-kind").value;
+    var ipv4Method = $("network-ipv4-method").value;
+    var ipv6Method = $("network-ipv6-method").value;
+    var ipv4 = { method: ipv4Method };
+    var ipv6 = { method: ipv6Method };
+    if (ipv4Method === "manual") {
+      ipv4.addresses = parseNetworkList($("network-ipv4-addresses").value);
+      ipv4.gateway = $("network-ipv4-gateway").value.trim() || undefined;
+      ipv4.dns = parseNetworkList($("network-ipv4-dns").value);
+    }
+    if (ipv4Method !== "disabled" && $("network-ipv4-metric").value !== "") ipv4.route_metric = Number($("network-ipv4-metric").value);
+    if (ipv6Method === "manual") {
+      ipv6.addresses = parseNetworkList($("network-ipv6-addresses").value);
+      ipv6.gateway = $("network-ipv6-gateway").value.trim() || undefined;
+      ipv6.dns = parseNetworkList($("network-ipv6-dns").value);
+    }
+    if (ipv6Method !== "ignore" && $("network-ipv6-metric").value !== "") ipv6.route_metric = Number($("network-ipv6-metric").value);
+    var payload = {
+      interface: $("network-config-interface").value,
+      expected_mac: $("network-config-mac").value,
+      kind: kind,
+      ipv4: ipv4,
+      ipv6: ipv6,
+      autoconnect_priority: Number($("network-autoconnect-priority").value || 0)
+    };
+    if (kind === "wifi") {
+      payload.ssid = $("network-config-ssid").value.trim();
+      payload.security = $("network-config-security").value;
+      if (payload.security === "wpa-psk") payload.password = $("network-config-password").value;
+    }
+    $("network-config-submit").disabled = true;
+    try {
+      var result = await api("/api/network/apply", { method: "POST", body: JSON.stringify(payload) });
+      $("network-transaction-id").value = result.transaction_id;
+      $("network-transaction-token").value = result.token;
+      $("network-transaction-message").textContent =
+        "Профиль на " + result.interface + " применён временно. На подтверждение осталось " +
+        result.rollback_seconds + " секунд. Скопируйте ID и код до перехода на новый адрес.";
+      $("network-config-password").value = "";
+      $("network-config-form").hidden = true;
+      $("network-transaction").scrollIntoView({ behavior: "smooth", block: "start" });
+      toast("Новое соединение активно временно. Подтвердите его до истечения таймера.");
+      loadNetwork().catch(function () {});
+    } catch (error) {
+      $("network-config-error").textContent = error.message || String(error);
+    } finally {
+      $("network-config-submit").disabled = false;
+    }
+  };
+  var confirmNetworkChange = async function () {
+    var transactionId = $("network-transaction-id").value.trim();
+    var confirmationToken = $("network-transaction-token").value.trim();
+    if (!transactionId || !confirmationToken) {
+      $("network-transaction-message").textContent = "Введите ID транзакции и одноразовый код.";
+      return;
+    }
+    try {
+      var result = await api("/api/network/confirm", {
+        method: "POST", body: JSON.stringify({ transaction_id: transactionId, token: confirmationToken })
+      });
+      $("network-transaction-message").textContent = "Новое подключение " + result.interface + " подтверждено и сохранено.";
+      $("network-transaction-id").value = "";
+      $("network-transaction-token").value = "";
+      await loadNetwork();
+      toast("Сетевое подключение подтверждено.");
+    } catch (error) {
+      $("network-transaction-message").textContent = error.message || String(error);
+    }
+  };
+  var rollbackNetworkChange = async function () {
+    var transactionId = $("network-transaction-id").value.trim();
+    var confirmationToken = $("network-transaction-token").value.trim();
+    if (!transactionId || !confirmationToken) {
+      $("network-transaction-message").textContent = "Введите ID транзакции и одноразовый код.";
+      return;
+    }
+    try {
+      var result = await api("/api/network/rollback", {
+        method: "POST", body: JSON.stringify({ transaction_id: transactionId, token: confirmationToken })
+      });
+      $("network-transaction-message").textContent = result.rolled_back
+        ? "Прежнее сетевое подключение восстановлено."
+        : (result.reason || "Транзакция уже завершена.");
+      $("network-transaction-id").value = "";
+      $("network-transaction-token").value = "";
+      await loadNetwork();
+    } catch (error) {
+      $("network-transaction-message").textContent = error.message || String(error);
+    }
+  };
+  var copyNetworkConfirmation = async function () {
+    var value = $("network-transaction-id").value.trim() + "\n" + $("network-transaction-token").value.trim();
+    if (!value.trim()) return;
+    try {
+      await navigator.clipboard.writeText(value);
+      toast("ID и одноразовый код скопированы.");
+    } catch (_) {
+      $("network-transaction-token").focus();
+      $("network-transaction-token").select();
+      toast("Скопируйте ID и код вручную.");
+    }
   };
   var scanWifi = async function () {
     var interfaceName = $("wifi-interface").value;
@@ -291,12 +436,15 @@
         body: JSON.stringify({ interface: interfaceName })
       });
       $("wifi-networks").innerHTML = (data.networks || []).map(function (network) {
+        var safeSsid = escapeAttr(network.ssid);
+        var secured = !!(network.security && network.security !== "--");
         return '<article class="list-item"><div><strong>' + escapeHtml(network.ssid) + '</strong><small>' +
           escapeHtml(network.bssid) + (network.channel ? " · канал " + escapeHtml(network.channel) : "") +
           (network.rate ? " · " + escapeHtml(network.rate) : "") + '</small></div><div class="actions">' +
           '<span class="status-pill">' + escapeHtml(network.signal == null ? "—" : network.signal + "%") + '</span>' +
           '<span class="muted">' + escapeHtml(network.security || "Открытая сеть") + '</span>' +
           (network.in_use ? '<span class="status-pill active-pill">Подключено</span>' : '') +
+          '<button type="button" class="secondary" data-wifi-ssid="' + safeSsid + '" data-wifi-security="' + (secured ? "wpa-psk" : "open") + '">Подключить</button>' +
           '</div></article>';
       }).join("") || '<p class="muted">Wi-Fi сети не найдены.</p>';
       $("network-message").textContent = "Сканирование " + data.interface + " завершено. Найдено сетей: " + data.networks.length + ".";
@@ -344,6 +492,28 @@
   $("refresh").addEventListener("click", function () { refreshAll().then(function () { toast("Данные обновлены."); }).catch(function (e) { toast(e.message, true); }); });
   $("network-refresh").addEventListener("click", function () { loadNetwork().catch(function (e) { toast(e.message, true); }); });
   $("wifi-scan").addEventListener("click", scanWifi);
+  $("network-devices").addEventListener("click", function (event) {
+    var button = event.target.closest("[data-network-interface]");
+    if (!button) return;
+    var device = networkDevices.find(function (item) { return item.interface === button.dataset.networkInterface; });
+    openNetworkConfig(device);
+  });
+  $("wifi-networks").addEventListener("click", function (event) {
+    var button = event.target.closest("[data-wifi-ssid]");
+    if (!button) return;
+    var device = networkDevices.find(function (item) { return item.interface === $("wifi-interface").value; });
+    openNetworkConfig(device, button.dataset.wifiSsid, button.dataset.wifiSecurity);
+  });
+  $("network-config-form").addEventListener("submit", submitNetworkConfig);
+  $("network-config-cancel").addEventListener("click", function () { $("network-config-form").hidden = true; });
+  $("network-config-security").addEventListener("change", function () {
+    $("network-password-wrap").hidden = $("network-config-kind").value !== "wifi" || this.value !== "wpa-psk";
+  });
+  $("network-ipv4-method").addEventListener("change", updateNetworkIpFields);
+  $("network-ipv6-method").addEventListener("change", updateNetworkIpFields);
+  $("network-confirm").addEventListener("click", confirmNetworkChange);
+  $("network-rollback").addEventListener("click", rollbackNetworkChange);
+  $("network-transaction-copy").addEventListener("click", copyNetworkConfirmation);
   $("logout").addEventListener("click", async function () {
     try { await fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" }); } catch (_) {}
     token = ""; $("manager").hidden = true; $("login").hidden = false;
