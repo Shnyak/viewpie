@@ -280,6 +280,26 @@
         escapeHtml(device.interface + " · " + device.kind) + '</option>';
     }).join("");
     if (configurable.some(function (device) { return device.interface === previousDiscovery; })) discoverySelect.value = previousDiscovery;
+    ["nat-ingress", "nat-egress"].forEach(function (id) {
+      var select = $(id);
+      var previous = select.value;
+      select.innerHTML = configurable.map(function (device) {
+        return '<option value="' + escapeAttr(device.interface) + '">' +
+          escapeHtml(device.interface + " · " + device.kind) + '</option>';
+      }).join("");
+      if (configurable.some(function (device) { return device.interface === previous; })) select.value = previous;
+    });
+    var forwarding = await api("/api/network/forwarding").catch(function (error) {
+      $("network-forwarding-list").innerHTML = '<p class="muted">' + escapeHtml(error.message || String(error)) + '</p>';
+      return { rules: [] };
+    });
+    $("network-forwarding-list").innerHTML = (forwarding.rules || []).map(function (rule) {
+      return '<article class="list-item"><div><strong>' +
+        escapeHtml(rule.ingress_interface + " · " + rule.protocol.toUpperCase() + "/" + rule.external_port) +
+        '</strong><small>→ ' + escapeHtml(rule.destination_ip + ":" + rule.destination_port) +
+        ' через ' + escapeHtml(rule.egress_interface) + '</small></div>' +
+        '<button type="button" class="secondary" data-forwarding-delete="' + escapeAttr(rule.id) + '">Отключить</button></article>';
+    }).join("") || '<p class="muted">Переадресация отключена. Правил WallVision нет.</p>';
     var wifiDevices = configurable.filter(function (device) { return device.kind === "wifi"; });
     var wifiSelect = $("wifi-interface");
     var previousWifi = wifiSelect.value;
@@ -456,6 +476,42 @@
       $("network-transaction-message").textContent = error.message || String(error);
     }
   };
+  var addNetworkForwarding = async function (event) {
+    event.preventDefault();
+    $("network-forwarding-error").textContent = "";
+    var ingress = networkDevices.find(function (device) { return device.interface === $("nat-ingress").value; });
+    var egress = networkDevices.find(function (device) { return device.interface === $("nat-egress").value; });
+    if (!ingress || !egress) {
+      $("network-forwarding-error").textContent = "Выберите два обнаруженных сетевых адаптера.";
+      return;
+    }
+    if (!window.confirm("Создать входящее DNAT-правило? Оно может открыть доступ к камере через выбранный входящий интерфейс.")) return;
+    var payload = {
+      ingress_interface: ingress.interface, ingress_mac: ingress.mac || "",
+      egress_interface: egress.interface, egress_mac: egress.mac || "",
+      protocol: $("nat-protocol").value,
+      external_port: Number($("nat-external-port").value),
+      destination_ip: $("nat-destination-ip").value.trim(),
+      destination_port: Number($("nat-destination-port").value)
+    };
+    $("network-forwarding-submit").disabled = true;
+    try {
+      await api("/api/network/forwarding", { method: "POST", body: JSON.stringify(payload) });
+      $("network-forwarding-form").reset();
+      await loadNetwork();
+      toast("Правило DNAT включено.");
+    } catch (error) {
+      $("network-forwarding-error").textContent = error.message || String(error);
+    } finally { $("network-forwarding-submit").disabled = false; }
+  };
+  var deleteNetworkForwarding = async function (ruleId) {
+    if (!window.confirm("Отключить выбранное правило переадресации?")) return;
+    try {
+      await api("/api/network/forwarding/" + encodeURIComponent(ruleId), { method: "DELETE" });
+      await loadNetwork();
+      toast("Правило DNAT отключено.");
+    } catch (error) { toast(error.message || String(error), true); }
+  };
   var saveNetworkProfilePriority = async function (uuid, input) {
     try {
       await api("/api/network/profiles/" + encodeURIComponent(uuid), {
@@ -552,6 +608,11 @@
   $("refresh").addEventListener("click", function () { refreshAll().then(function () { toast("Данные обновлены."); }).catch(function (e) { toast(e.message, true); }); });
   $("network-refresh").addEventListener("click", function () { loadNetwork().catch(function (e) { toast(e.message, true); }); });
   $("wifi-scan").addEventListener("click", scanWifi);
+  $("network-forwarding-form").addEventListener("submit", addNetworkForwarding);
+  $("network-forwarding-list").addEventListener("click", function (event) {
+    var button = event.target.closest("[data-forwarding-delete]");
+    if (button) deleteNetworkForwarding(button.dataset.forwardingDelete);
+  });
   $("network-saved-profiles").addEventListener("click", function (event) {
     var saveButton = event.target.closest("[data-profile-save]");
     if (saveButton) {
