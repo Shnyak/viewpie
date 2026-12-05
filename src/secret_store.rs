@@ -21,7 +21,10 @@ const TAG_LEN: usize = 16;
 
 fn key_path(config_path: &str) -> PathBuf {
     let path = Path::new(config_path);
-    let parent = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    let parent = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
     if parent == Path::new("/etc/wallvision") {
         PathBuf::from("/var/lib/wallvision/credentials.key")
     } else {
@@ -32,13 +35,22 @@ fn key_path(config_path: &str) -> PathBuf {
 /// Load the existing machine key or create it once with restrictive permissions.
 pub(crate) fn load_or_create_key(config_path: &str) -> Result<[u8; KEY_LEN], std::io::Error> {
     let path = key_path(config_path);
-    let config_parent = Path::new(config_path).parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    let config_parent = Path::new(config_path)
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
     if !config_parent.is_dir() {
-        return Err(std::io::Error::new(std::io::ErrorKind::NotFound, "configuration directory does not exist"));
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::NotFound,
+            "configuration directory does not exist",
+        ));
     }
     let dir = path.parent().expect("credential key always has a parent");
     if fs::symlink_metadata(dir).is_ok_and(|m| m.file_type().is_symlink()) {
-        return Err(std::io::Error::new(std::io::ErrorKind::PermissionDenied, "unsafe key directory"));
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::PermissionDenied,
+            "unsafe key directory",
+        ));
     }
     fs::create_dir_all(dir)?;
     #[cfg(unix)]
@@ -47,25 +59,37 @@ pub(crate) fn load_or_create_key(config_path: &str) -> Result<[u8; KEY_LEN], std
         fs::set_permissions(dir, fs::Permissions::from_mode(0o700))?;
     }
     if fs::symlink_metadata(&path).is_ok_and(|m| m.file_type().is_symlink()) {
-        return Err(std::io::Error::new(std::io::ErrorKind::PermissionDenied, "unsafe key file"));
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::PermissionDenied,
+            "unsafe key file",
+        ));
     }
     match OpenOptions::new().read(true).open(&path) {
         Ok(mut file) => {
             let metadata = file.metadata()?;
             if !metadata.is_file() {
-                return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "invalid key file"));
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::InvalidData,
+                    "invalid key file",
+                ));
             }
             #[cfg(unix)]
             {
                 use std::os::unix::fs::PermissionsExt;
                 if metadata.permissions().mode() & 0o777 != 0o600 {
-                    return Err(std::io::Error::new(std::io::ErrorKind::PermissionDenied, "unsafe key permissions"));
+                    return Err(std::io::Error::new(
+                        std::io::ErrorKind::PermissionDenied,
+                        "unsafe key permissions",
+                    ));
                 }
             }
             let mut bytes = Vec::new();
             file.read_to_end(&mut bytes)?;
             if bytes.len() != KEY_LEN {
-                return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "invalid key length"));
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::InvalidData,
+                    "invalid key length",
+                ));
             }
             let mut key = [0u8; KEY_LEN];
             key.copy_from_slice(&bytes);
@@ -92,7 +116,10 @@ pub(crate) fn load_or_create_key(config_path: &str) -> Result<[u8; KEY_LEN], std
     }
 }
 
-pub(crate) fn encrypt_url(value: &str, key: &[u8; KEY_LEN]) -> Result<String, openssl::error::ErrorStack> {
+pub(crate) fn encrypt_url(
+    value: &str,
+    key: &[u8; KEY_LEN],
+) -> Result<String, openssl::error::ErrorStack> {
     if value.starts_with(PREFIX) {
         return Ok(value.to_string());
     }
@@ -114,7 +141,10 @@ pub(crate) fn encrypt_url(value: &str, key: &[u8; KEY_LEN]) -> Result<String, op
     Ok(format!("{PREFIX}{}", encode_block(&envelope)))
 }
 
-pub(crate) fn decrypt_url(value: &str, key: &[u8; KEY_LEN]) -> Result<(String, bool), openssl::error::ErrorStack> {
+pub(crate) fn decrypt_url(
+    value: &str,
+    key: &[u8; KEY_LEN],
+) -> Result<(String, bool), openssl::error::ErrorStack> {
     let Some(encoded) = value.strip_prefix(PREFIX) else {
         return Ok((value.to_string(), true));
     };
@@ -148,7 +178,10 @@ mod tests {
         let second = encrypt_url("rtsp://operator:secret@camera/live", &key).unwrap();
         assert_ne!(first, second);
         assert!(first.starts_with(PREFIX));
-        assert_eq!(decrypt_url(&first, &key).unwrap().0, "rtsp://operator:secret@camera/live");
+        assert_eq!(
+            decrypt_url(&first, &key).unwrap().0,
+            "rtsp://operator:secret@camera/live"
+        );
     }
 
     #[test]
@@ -172,8 +205,18 @@ mod tests {
         {
             use std::os::unix::fs::PermissionsExt;
             let path = key_path(config.to_str().unwrap());
-            assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
-            assert_eq!(fs::metadata(path.parent().unwrap()).unwrap().permissions().mode() & 0o777, 0o700);
+            assert_eq!(
+                fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+                0o600
+            );
+            assert_eq!(
+                fs::metadata(path.parent().unwrap())
+                    .unwrap()
+                    .permissions()
+                    .mode()
+                    & 0o777,
+                0o700
+            );
         }
     }
 }

@@ -385,13 +385,17 @@ impl Config {
             let key = secret_store::load_or_create_key(path)
                 .map_err(|_| ConfigError::Validation("credential vault is unavailable".into()))?;
             for feed in raw.feeds.values_mut() {
-                let (url, was_plaintext) = secret_store::decrypt_url(&feed.url, &key)
-                    .map_err(|_| ConfigError::Validation("credential vault authentication failed".into()))?;
+                let (url, was_plaintext) =
+                    secret_store::decrypt_url(&feed.url, &key).map_err(|_| {
+                        ConfigError::Validation("credential vault authentication failed".into())
+                    })?;
                 feed.url = url;
                 migrated |= was_plaintext;
                 if let Some(fullscreen) = feed.fullscreen_url.as_mut() {
                     let (url, was_plaintext) = secret_store::decrypt_url(fullscreen, &key)
-                        .map_err(|_| ConfigError::Validation("credential vault authentication failed".into()))?;
+                        .map_err(|_| {
+                            ConfigError::Validation("credential vault authentication failed".into())
+                        })?;
                     *fullscreen = url;
                     migrated |= was_plaintext;
                 }
@@ -415,11 +419,13 @@ impl Config {
             let key = secret_store::load_or_create_key(path)
                 .map_err(|_| ConfigError::Validation("credential vault is unavailable".into()))?;
             for feed in persisted.feeds.values_mut() {
-                feed.url = secret_store::encrypt_url(&feed.url, &key)
-                    .map_err(|_| ConfigError::Validation("credential vault encryption failed".into()))?;
+                feed.url = secret_store::encrypt_url(&feed.url, &key).map_err(|_| {
+                    ConfigError::Validation("credential vault encryption failed".into())
+                })?;
                 if let Some(fullscreen) = feed.fullscreen_url.as_mut() {
-                    *fullscreen = secret_store::encrypt_url(fullscreen, &key)
-                        .map_err(|_| ConfigError::Validation("credential vault encryption failed".into()))?;
+                    *fullscreen = secret_store::encrypt_url(fullscreen, &key).map_err(|_| {
+                        ConfigError::Validation("credential vault encryption failed".into())
+                    })?;
                 }
             }
         }
@@ -830,7 +836,10 @@ panels:
     #[test]
     fn credential_vault_encrypts_yaml_and_round_trips_runtime_urls() {
         let secret = "operator:top-secret";
-        let yaml = SAMPLE.replace("rtsp://10.0.0.5/yard_sub", &format!("rtsp://{secret}@10.0.0.5/yard_sub"));
+        let yaml = SAMPLE.replace(
+            "rtsp://10.0.0.5/yard_sub",
+            &format!("rtsp://{secret}@10.0.0.5/yard_sub"),
+        );
         let cfg = Config::from_yaml(&yaml).unwrap();
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("wallvision.yaml");
@@ -840,7 +849,10 @@ panels:
         assert!(!stored.contains(secret));
         assert!(stored.contains("wv1:"));
         let loaded = Config::load(path.to_str().unwrap()).unwrap();
-        assert_eq!(loaded.feeds["yard"].url, format!("rtsp://{secret}@10.0.0.5/yard_sub"));
+        assert_eq!(
+            loaded.feeds["yard"].url,
+            format!("rtsp://{secret}@10.0.0.5/yard_sub")
+        );
     }
 
     #[test]
